@@ -372,6 +372,11 @@ struct DocumentToolsView: View {
                                     } label: {
                                         Label("Rename", systemImage: "pencil")
                                     }
+                                    Button {
+                                        duplicateHistoryDocument(item)
+                                    } label: {
+                                        Label("Make a Copy", systemImage: "doc.on.doc")
+                                    }
                                     if FileManager.default.fileExists(atPath: historyDirectory.appendingPathComponent(item.fileName).path) {
                                         ShareLink(
                                             item: historyDirectory.appendingPathComponent(item.fileName),
@@ -952,6 +957,35 @@ struct DocumentToolsView: View {
     private func saveCurrentPDFToHistory() {
         guard let generatedPDFURL else { return }
         archivePDF(at: generatedPDFURL)
+    }
+
+    private func duplicateHistoryDocument(_ item: SavedDocumentRecord) {
+        let sourceURL = historyDirectory.appendingPathComponent(item.fileName)
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
+            pdfStatus = "This saved PDF is missing, so it cannot be copied."
+            return
+        }
+        do {
+            try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true, attributes: nil)
+            let id = UUID().uuidString
+            let fileName = "\(id).pdf"
+            let destinationURL = historyDirectory.appendingPathComponent(fileName)
+            try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
+            let copyTitle = item.title + " - Copy"
+            documentHistory.insert(
+                SavedDocumentRecord(id: id, title: copyTitle, fileName: fileName, modifiedAt: Date()),
+                at: 0
+            )
+            let expired = documentHistory.dropFirst(100)
+            for oldRecord in expired {
+                try? FileManager.default.removeItem(at: historyDirectory.appendingPathComponent(oldRecord.fileName))
+            }
+            documentHistory = Array(documentHistory.prefix(100))
+            persistDocumentHistory()
+            pdfStatus = "Created ‘\(copyTitle)’ in Document History."
+        } catch {
+            pdfStatus = "Could not copy this PDF: \(error.localizedDescription)"
+        }
     }
 
     private func renameHistoryDocument() {
