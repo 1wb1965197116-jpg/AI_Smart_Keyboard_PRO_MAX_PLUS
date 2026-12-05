@@ -504,9 +504,14 @@ struct DocumentToolsView: View {
                             HStack {
                                 Text(item.title).font(.subheadline.weight(.semibold))
                                 Spacer()
-                                Text(item.matchType)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text(item.matchType)
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                    Text("\(autofillMatchPreviewCount(for: item, in: documentText)) possible match(es)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                             TextField("Review or correct this value", text: $item.value)
                                 .textInputAutocapitalization(item.id == "EMAIL" || item.id == "WEBSITE" ? .never : .words)
@@ -1083,6 +1088,39 @@ struct DocumentToolsView: View {
         statusMessage = "Review each proposed value, turn off anything you do not approve, then tap Apply Approved Fields. Only exact blank fields and explicit tokens will be filled."
     }
 
+
+
+    private func autofillMatchPreviewCount(for item: AutofillReviewItem, in text: String) -> Int {
+        let token = "{{\\(item.id)}}"
+        var count = max(text.components(separatedBy: token).count - 1, 0)
+        if item.id == "DATE" {
+            count += max(text.components(separatedBy: "{{TODAY}}").count - 1, 0)
+        }
+
+        let labels: [String: String] = [
+            "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|legal\\s+name|name",
+            "PREFERRED_NAME": "preferred\\s+name",
+            "EMAIL": "e-?mail(?:\\s+address)?",
+            "PHONE": "phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number",
+            "ADDRESS_LINE_1": "street\\s+address|mailing\\s+address|residential\\s+address|home\\s+address|address(?:\\s+line\\s+1)?",
+            "ADDRESS_LINE_2": "apartment(?:\\s+(?:number|no\\.?))?|apt\\.?|unit|suite",
+            "CITY": "city|town",
+            "STATE": "state|province",
+            "POSTAL_CODE": "zip(?:\\s+code)?|postal\\s+code",
+            "COMPANY": "company(?:\\s+name)?|business(?:\\s+name)?|employer(?:\\s+name)?|organization",
+            "JOB_TITLE": "job\\s+title|position|occupation",
+            "WEBSITE": "website|web\\s+site|url",
+            "DATE": "date\\s+of\\s+application|application\\s+date|date\\s+signed|signed\\s+date|date\\s+completed|current\\s+date|date",
+            "SIGNATURE": "applicant\\s+signature|signer\\s+signature|signature"
+        ]
+        guard let label = labels[item.id] else { return count }
+        let pattern = #"(?im)^([ \\t]*(?:\\#(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"#
+        if let regex = try? NSRegularExpression(pattern: pattern) {
+            let range = NSRange(text.startIndex..<text.endIndex, in: text)
+            count += regex.numberOfMatches(in: text, range: range)
+        }
+        return count
+    }
 
     private func applyApprovedAutofillFields() {
         var output = documentText
