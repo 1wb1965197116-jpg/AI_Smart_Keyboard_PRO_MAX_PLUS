@@ -111,7 +111,7 @@ struct FeatureHubView: View {
             }
             .navigationTitle("AI Studio")
             .safeAreaInset(edge: .bottom) {
-                Text("Sports replies and Flirt & Romance use your configured AI backend. Other creative tools are planned for future integration.")
+                Text("AI Writer, Sports Replies, and Flirt & Romance use your configured AI backend. Other creative tools are planned for future integration.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding()
