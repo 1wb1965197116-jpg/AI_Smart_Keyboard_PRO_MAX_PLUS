@@ -451,6 +451,9 @@ struct DocumentToolsView: View {
     }
 
     private func fillPDFForm(at sourceURL: URL) {
+        if hasProfileData { saveProfile() }
+        generatedPDFURL = nil
+        pdfStatus = "Reading PDF form fields…"
         let hasAccess = sourceURL.startAccessingSecurityScopedResource()
         defer {
             if hasAccess { sourceURL.stopAccessingSecurityScopedResource() }
