@@ -4,7 +4,6 @@ struct FeatureHubView: View {
     private let features: [(String, String, String)] = [
         ("AI Writer", "Draft, rewrite, summarize, and improve messages.", "text.alignleft"),
         ("Smart Replies", "Create suggested replies to incoming messages.", "bubble.left.and.bubble.right"),
-        ("Flirt & Romance Assistant", "Playful, sweet, confident, funny, or romantic message ideas with adjustable boundaries.", "heart"),
         ("Translation", "Translate text between supported languages.", "character.bubble"),
         ("Calligraphy Studio", "Create decorative lettering, invitations, and greeting-card designs.", "signature"),
         ("Handwriting & Signature Studio", "Explore handwriting styles and signature concepts.", "pencil.tip"),
@@ -61,6 +60,23 @@ struct FeatureHubView: View {
                     }
                 }
 
+                Section("AI messaging") {
+                    NavigationLink {
+                        FlirtRomanceAssistantView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Flirt & Romance Assistant").font(.headline)
+                                Text("Write playful messages or thoughtful replies with adjustable tone, relationship context, and intensity.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "heart").foregroundStyle(.pink)
+                        }
+                    }
+                }
+
                 Section("Writing and creative tools") {
                     ForEach(features, id: \.0) { feature in
                         HStack(spacing: 14) {
@@ -81,7 +97,7 @@ struct FeatureHubView: View {
             }
             .navigationTitle("AI Studio")
             .safeAreaInset(edge: .bottom) {
-                Text("AI provider connections and advanced studio workflows are planned but not connected in this foundation.")
+                Text("Sports replies and Flirt & Romance use your configured AI backend. Other creative tools are planned for future integration.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding()
