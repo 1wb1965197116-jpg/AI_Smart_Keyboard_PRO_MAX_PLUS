@@ -193,3 +193,9 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 - Scan-to-Word extraction now ignores OCR lines with confidence below 0.35 and reports how many low-confidence lines were skipped.
 - OCR reading order sorts lines top-to-bottom and left-to-right within nearby rows.
 - The completion message reports pages with readable text out of pages processed, and warns when a scan exceeds the 30-page processing limit.
+
+
+### Searchable Document History
+- The Document History section displays the saved-document count and supports case-insensitive title search.
+- Search results remain sorted newest-first, with existing Open and swipe-to-Delete actions preserved.
+- A clear no-results message appears when a search has no matches.
