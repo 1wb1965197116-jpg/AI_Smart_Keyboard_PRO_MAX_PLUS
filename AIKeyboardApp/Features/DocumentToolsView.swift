@@ -110,6 +110,7 @@ struct DocumentToolsView: View {
     @State private var editableDocumentStatus: String?
     @State private var isShowingCameraScanner = false
     @State private var capturedScanImage: UIImage?
+    @State private var capturedScanImages: [UIImage] = []
     @State private var capturedScanPageCount = 0
     @State private var generatedPDFURL: URL?
     @State private var pdfReviewURL: URL?
@@ -301,6 +302,12 @@ struct DocumentToolsView: View {
                     Text("\(capturedScanPageCount) page(s) captured")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    Button {
+                        extractScannedTextIntoEditor()
+                    } label: {
+                        Label("Extract Scan Text into Editor", systemImage: "text.viewfinder")
+                    }
+                    .disabled(capturedScanImages.isEmpty)
                     Button {
                         isShowingCameraScanner = true
                     } label: {
@@ -502,6 +509,7 @@ struct DocumentToolsView: View {
         }
         .sheet(isPresented: $isShowingCameraScanner) {
             CameraDocumentScanner { images in
+                capturedScanImages = images
                 capturedScanImage = images.first
                 capturedScanPageCount = images.count
                 createPDFAndAutofill(from: images)
@@ -845,6 +853,30 @@ struct DocumentToolsView: View {
         statusMessage = "Your details are saved securely in this iPhone's Keychain."
     }
 
+    private func extractScannedTextIntoEditor() {
+        guard !capturedScanImages.isEmpty else { editableDocumentStatus = "Scan one or more pages first."; return }
+        var pageTexts: [String] = []
+        for (index, image) in capturedScanImages.prefix(30).enumerated() {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            do {
+                try VNImageRequestHandler(uiImage: image, options: [:]).perform([request])
+                let observations = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                let pageText = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !pageText.isEmpty { pageTexts.append("Page \(index + 1)\n\(pageText)") }
+            } catch { editableDocumentStatus = "OCR could not read page \(index + 1): \(error.localizedDescription)"; return }
+        }
+        let extracted = pageTexts.joined(separator: "\n\n")
+        guard !extracted.isEmpty else { editableDocumentStatus = "No readable text was found. Try rescanning with better lighting and a sharper image."; return }
+        documentText = extracted
+        completedDocument = ""
+        importedDocumentName = "Scanned-Document"
+        exportedWordDocumentURL = nil
+        editableDocumentStatus = "Extracted editable text from \(pageTexts.count) scanned page(s). Review and correct the text before exporting."
+        activeTab = "AutoFill"
+    }
     private func importEditableDocument(_ result: Result<[URL], Error>) {
         switch result {
         case .failure(let error):
