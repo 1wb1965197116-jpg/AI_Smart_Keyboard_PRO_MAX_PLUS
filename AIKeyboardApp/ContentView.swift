@@ -64,7 +64,8 @@ struct HomeView: View {
                         Text("• Native iPhone keyboard extension")
                         Text("• Apple Calendar permission and event tools")
                         Text("• AI writing and smart-reply feature hub")
-                        Text("• Birthday and holiday feature starting point")
+                        Text("• Birthday, holiday, and annual reminder manager")
+                        Text("• Document AutoFill, PDF forms, and signature insertion")
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,8 +89,17 @@ struct KeyboardSetupView: View {
                     Label("Choose AI Smart Keyboard", systemImage: "checkmark")
                 }
 
-                Section("Optional full access") {
-                    Text("The keyboard can type without Full Access. Some future online AI features may require Full Access so the extension can communicate with its companion service. Review Apple's permission prompt carefully before enabling it.")
+                Section("Enable saved-signature quick insert") {
+                    Label("Open Settings → General → Keyboard → Keyboards", systemImage: "gear")
+                    Label("Select AI Smart Keyboard", systemImage: "keyboard")
+                    Label("Turn on Allow Full Access", systemImage: "checkmark.shield")
+                    Text("Full Access is required for the keyboard extension to read the saved signature from the companion app's shared App Group. The current signature key only reads that saved value; it does not send typed text to a network service. iOS displays a permission warning because Full Access gives a keyboard broader capabilities. Enable it only if you are comfortable with that permission.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("App Group signing") {
+                    Text("The companion app and keyboard extension must be signed by the same Apple Developer team with the App Group capability enabled. If Xcode reports an entitlement or provisioning error, register group.com.bhrservices.aismartkeyboard for your team and refresh the provisioning profiles.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
