@@ -101,6 +101,8 @@ struct DocumentToolsView: View {
     @State private var isRenamingHistoryDocument = false
     @State private var historyDocumentToRenameID: String?
     @State private var historyDocumentRenameDraft = ""
+    @State private var isConfirmingHistoryDelete = false
+    @State private var historyDocumentToDelete: SavedDocumentRecord?
     @State private var documentName = ""
     @State private var signatureProfiles: [SavedSignatureProfile] = []
     @State private var signatureProfileName = "My Signature"
@@ -178,6 +180,19 @@ struct DocumentToolsView: View {
             }
         } message: {
             Text("Choose a name that will help you find this PDF later.")
+        }
+        .alert("Delete saved PDF?", isPresented: $isConfirmingHistoryDelete) {
+            Button("Cancel", role: .cancel) {
+                historyDocumentToDelete = nil
+            }
+            Button("Delete Permanently", role: .destructive) {
+                if let item = historyDocumentToDelete {
+                    deleteDocument(item)
+                }
+                historyDocumentToDelete = nil
+            }
+        } message: {
+            Text("This removes the PDF file and its history entry from this iPhone. This action cannot be undone.")
         }
         .sheet(isPresented: $isShowingPDFReview) {
             if let pdfReviewURL {
@@ -391,7 +406,10 @@ struct DocumentToolsView: View {
                                 .accessibilityLabel("More actions for \(item.title)")
                             }
                             .swipeActions {
-                                Button(role: .destructive) { deleteDocument(item) } label: {
+                                Button(role: .destructive) {
+                                    historyDocumentToDelete = item
+                                    isConfirmingHistoryDelete = true
+                                } label: {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
