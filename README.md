@@ -210,3 +210,9 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 - Each Document History entry has a More Actions menu with Rename and Share PDF.
 - Rename updates the saved title in the on-device history index without changing the PDF file contents.
 - Renaming the currently open history PDF also updates its displayed document name.
+
+
+### Duplicate Saved PDFs
+- The Document History More Actions menu can create a separate copy of a saved PDF on this iPhone.
+- The copy receives its own history entry and can be renamed, opened, shared, or deleted independently.
+- The original archived PDF remains unchanged.
