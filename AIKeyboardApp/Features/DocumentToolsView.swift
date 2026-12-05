@@ -1307,6 +1307,7 @@ struct DocumentToolsView: View {
 
         var filledCount = 0
         var checkboxReviewCount = 0
+        var existingValueSkippedCount = 0
         for pageIndex in 0..<pdf.pageCount {
             guard let page = pdf.page(at: pageIndex) else { continue }
             for annotation in page.annotations where annotation.widgetFieldType != nil {
@@ -1319,6 +1320,11 @@ struct DocumentToolsView: View {
                       let fieldName = annotation.fieldName else { continue }
                 let normalized = fieldName.lowercased().filter { $0.isLetter || $0.isNumber }
                 guard let value = values[normalized], !value.isEmpty else { continue }
+                let existingValue = (annotation.widgetStringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard existingValue.isEmpty else {
+                    existingValueSkippedCount += 1
+                    continue
+                }
                 annotation.widgetStringValue = value
                 filledCount += 1
             }
@@ -1333,7 +1339,7 @@ struct DocumentToolsView: View {
             }
         }
 
-        guard filledCount > 0 || checkboxReviewCount > 0 else {
+        guard filledCount > 0 || checkboxReviewCount > 0 || existingValueSkippedCount > 0 else {
             pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, Date, or Signature."
             return
         }
@@ -1349,9 +1355,12 @@ struct DocumentToolsView: View {
         archivePDF(at: outputURL, title: documentName)
         var reviewNote = ""
         if checkboxReviewCount > 0 {
-            reviewNote = " \(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
+            reviewNote += " \(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
         }
-        pdfStatus = "Prepared \(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\(reviewNote) Review every field before signing or submitting."
+        if existingValueSkippedCount > 0 {
+            reviewNote += " \(existingValueSkippedCount) field(s) already contained answers and were preserved."
+        }
+        pdfStatus = "Prepared \(filledCount) blank field(s) using interactive fields and/or on-device OCR overlays.\(reviewNote) Review every field before signing or submitting."
     }
 
     private func applyPDFTextStamp() {
