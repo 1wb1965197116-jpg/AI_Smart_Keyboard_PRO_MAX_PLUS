@@ -102,6 +102,9 @@ struct BirthdayHolidayView: View {
                         .buttonStyle(.bordered)
                     }
                     Text("When notifications are allowed, the app schedules yearly reminders at 9:00 AM: one week before, one day before, and on the occasion date.")
+                    Text("iPhone limits pending local notifications. The app maintains reminders for the 21 nearest saved occasions and refreshes the list as dates move forward.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
