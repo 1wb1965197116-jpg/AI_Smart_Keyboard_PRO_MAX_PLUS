@@ -105,6 +105,7 @@ struct DocumentToolsView: View {
     @State private var documentText = ""
     @State private var completedDocument = ""
     @State private var autofillReviewItems: [AutofillReviewItem] = []
+    @State private var autofillApplicationResults: [String: String] = [:]
     @State private var activeTab = "AutoFill"
     @State private var strokes: [SignatureStroke] = []
     @State private var activeStroke: [SignaturePoint] = []
@@ -519,6 +520,11 @@ struct DocumentToolsView: View {
                             Toggle("Approve this field", isOn: $item.isApproved)
                                 .disabled(item.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .font(.subheadline)
+                            if let result = autofillApplicationResults[item.id] {
+                                Text(result)
+                                    .font(.caption)
+                                    .foregroundStyle(result.hasPrefix("Filled") ? .green : .secondary)
+                            }
                         }
                         .padding(.vertical, 3)
                     }
@@ -1073,46 +1079,83 @@ struct DocumentToolsView: View {
             return AutofillReviewItem(id: key, title: title, value: value, matchType: source, isApproved: true)
         }
         completedDocument = ""
-        statusMessage = "Review each proposed value, turn off anything you do not approve, then tap Apply Approved Fields."
+        autofillApplicationResults = [:]
+        statusMessage = "Review each proposed value, turn off anything you do not approve, then tap Apply Approved Fields. Only exact blank fields and explicit tokens will be filled."
     }
+
 
     private func applyApprovedAutofillFields() {
         var output = documentText
-        let approved = autofillReviewItems.filter { $0.isApproved && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var results: [String: String] = [:]
+        var totalFilled = 0
+        var unmatched = 0
+
+        let approved = autofillReviewItems.filter {
+            $0.isApproved && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+
+        // Match a complete label line only when its value area is blank.
         let labelPatterns: [String: String] = [
-            "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name",
+            "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|legal\\s+name|name",
             "PREFERRED_NAME": "preferred\\s+name",
-            "EMAIL": "email(?:\\s+address)?",
+            "EMAIL": "e-?mail(?:\\s+address)?",
             "PHONE": "phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number",
-            "ADDRESS_LINE_1": "street\\s+address|mailing\\s+address|home\\s+address|address",
-            "ADDRESS_LINE_2": "apartment|unit|suite",
+            "ADDRESS_LINE_1": "street\\s+address|mailing\\s+address|residential\\s+address|home\\s+address|address(?:\\s+line\\s+1)?",
+            "ADDRESS_LINE_2": "apartment(?:\\s+(?:number|no\\.?))?|apt\\.?|unit|suite",
             "CITY": "city|town",
             "STATE": "state|province",
             "POSTAL_CODE": "zip(?:\\s+code)?|postal\\s+code",
-            "COMPANY": "company|business|employer|organization",
+            "COMPANY": "company(?:\\s+name)?|business(?:\\s+name)?|employer(?:\\s+name)?|organization",
             "JOB_TITLE": "job\\s+title|position|occupation",
-            "WEBSITE": "website|web\\s+site",
-            "DATE": "date|date\\s+signed|application\\s+date",
+            "WEBSITE": "website|web\\s+site|url",
+            "DATE": "date\\s+of\\s+application|application\\s+date|date\\s+signed|signed\\s+date|date\\s+completed|current\\s+date|date",
             "SIGNATURE": "applicant\\s+signature|signer\\s+signature|signature"
         ]
+
         for item in approved {
-            output = output.replacingOccurrences(of: "{{\(item.id)}}", with: item.value)
-            if item.id == "DATE" {
-                output = output.replacingOccurrences(of: "{{TODAY}}", with: item.value)
+            var insertedForItem = 0
+            let token = "{{\\(item.id)}}"
+            let tokenCount = max(output.components(separatedBy: token).count - 1, 0)
+            if tokenCount > 0 {
+                output = output.replacingOccurrences(of: token, with: item.value)
+                insertedForItem += tokenCount
             }
-            guard let label = labelPatterns[item.id] else { continue }
-            let pattern = #"(?im)^([ \t]*(?:\#(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"#
-            if let regex = try? NSRegularExpression(pattern: pattern) {
-                let range = NSRange(output.startIndex..<output.endIndex, in: output)
-                output = regex.stringByReplacingMatches(
-                    in: output,
-                    range: range,
-                    withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: item.value))"
-                )
+            if item.id == "DATE" {
+                let todayTokenCount = max(output.components(separatedBy: "{{TODAY}}").count - 1, 0)
+                if todayTokenCount > 0 {
+                    output = output.replacingOccurrences(of: "{{TODAY}}", with: item.value)
+                    insertedForItem += todayTokenCount
+                }
+            }
+
+            if let label = labelPatterns[item.id] {
+                let pattern = #"(?im)^([ \\t]*(?:\\#(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"#
+                if let regex = try? NSRegularExpression(pattern: pattern) {
+                    let range = NSRange(output.startIndex..<output.endIndex, in: output)
+                    let matches = regex.numberOfMatches(in: output, range: range)
+                    if matches > 0 {
+                        output = regex.stringByReplacingMatches(
+                            in: output,
+                            range: range,
+                            withTemplate: "$1\\(NSRegularExpression.escapedTemplate(for: item.value))"
+                        )
+                        insertedForItem += matches
+                    }
+                }
+            }
+
+            if insertedForItem > 0 {
+                results[item.id] = "Filled: \\(insertedForItem) match(es)"
+                totalFilled += insertedForItem
+            } else {
+                results[item.id] = "No matching blank field or token found — nothing inserted"
+                unmatched += 1
             }
         }
+
+        autofillApplicationResults = results
         completedDocument = output
-        statusMessage = "Applied \(approved.count) approved field(s). Review the completed text before sharing, signing, or submitting."
+        statusMessage = "Filled \\(totalFilled) field occurrence(s). \\(unmatched) approved value(s) had no exact blank-field or token match. Review every result before sharing or submitting."
     }
 
     private func createPDFAndAutofill(from images: [UIImage]) {
