@@ -73,6 +73,13 @@ private struct SavedSignatureProfile: Codable, Identifiable {
     var strokes: [SignatureStroke]
 }
 
+private struct AutofillReviewItem: Identifiable {
+    let id: String
+    let title: String
+    let value: String
+    let matchType: String
+}
+
 private struct SavedDocumentRecord: Codable, Identifiable {
     var id: String
     var title: String
@@ -96,6 +103,7 @@ struct DocumentToolsView: View {
     @State private var profile = AutofillProfile()
     @State private var documentText = ""
     @State private var completedDocument = ""
+    @State private var autofillReviewItems: [AutofillReviewItem] = []
     @State private var activeTab = "AutoFill"
     @State private var strokes: [SignatureStroke] = []
     @State private var activeStroke: [SignaturePoint] = []
@@ -485,6 +493,29 @@ struct DocumentToolsView: View {
                     Label("Insert Saved Signature", systemImage: "signature")
                 }
                 .disabled(savedSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !autofillReviewItems.isEmpty {
+                Section("Matched fields to review") {
+                    ForEach(autofillReviewItems) { item in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(item.title).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                Text(item.matchType)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(item.value)
+                                .font(.body)
+                                .textSelection(.enabled)
+                        }
+                        .padding(.vertical, 3)
+                    }
+                    Text("These values came directly from My Details or the current date. Confirm that each value belongs in this document. The editable completed document below is the final review copy.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
 
             if !completedDocument.isEmpty {
@@ -1056,8 +1087,29 @@ struct DocumentToolsView: View {
             }
         }
 
+        let reviewValues: [(String, String, String)] = [
+            ("Full legal name", profile.fullName, "Saved profile match"),
+            ("Preferred name", profile.preferredName, "Saved profile match"),
+            ("Email", profile.email, "Saved profile match"),
+            ("Phone", profile.phone, "Saved profile match"),
+            ("Street address", profile.addressLine1, "Saved profile match"),
+            ("Apartment / unit", profile.addressLine2, "Saved profile match"),
+            ("City", profile.city, "Saved profile match"),
+            ("State", profile.state, "Saved profile match"),
+            ("ZIP / postal code", profile.postalCode, "Saved profile match"),
+            ("Company", profile.company, "Saved profile match"),
+            ("Job title", profile.jobTitle, "Saved profile match"),
+            ("Website", profile.website, "Saved profile match"),
+            ("Date", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none), "Current date"),
+            ("Signature text", savedSignature, "Saved signature")
+        ]
+        autofillReviewItems = reviewValues.compactMap { title, value, matchType in
+            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? nil
+                : AutofillReviewItem(id: title, title: title, value: value, matchType: matchType)
+        }
         completedDocument = output
-        statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
+        statusMessage = "AutoFill prepared a draft with (autofillReviewItems.count) available profile values. Review the matched fields and completed text before using or signing it."
     }
 
     private func createPDFAndAutofill(from images: [UIImage]) {
