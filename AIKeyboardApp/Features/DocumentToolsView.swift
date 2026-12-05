@@ -95,8 +95,10 @@ struct DocumentToolsView: View {
             }
 
             Section {
-                Button("Save My Details", systemImage: "checkmark.circle.fill") {
+                Button {
                     saveProfile()
+                } label: {
+                    Label("Save My Details", systemImage: "checkmark.circle.fill")
                 }
                 .disabled(!hasProfileData)
 
@@ -180,7 +182,7 @@ struct DocumentToolsView: View {
                     .padding(8)
                     .background(Color.secondary.opacity(0.08))
                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                Button("Save Typed Signature", systemImage: "checkmark.circle") {
+                Button {
                     let value = signatureInput.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !value.isEmpty else {
                         statusMessage = "Enter your name before saving a signature."
@@ -189,10 +191,14 @@ struct DocumentToolsView: View {
                     savedSignature = value
                     savedSignatureFont = signatureFont
                     statusMessage = "Typed signature saved."
+                } label: {
+                    Label("Save Typed Signature", systemImage: "checkmark.circle")
                 }
-                Button("Copy Saved Signature", systemImage: "doc.on.doc") {
+                Button {
                     UIPasteboard.general.string = savedSignature
                     statusMessage = "Signature copied. Paste it into a document or message."
+                } label: {
+                    Label("Copy Saved Signature", systemImage: "doc.on.doc")
                 }
                 .disabled(savedSignature.isEmpty)
             }
@@ -214,8 +220,10 @@ struct DocumentToolsView: View {
                     }
                     .foregroundStyle(.red)
                 }
-                Button("Save Drawing to Photos", systemImage: "square.and.arrow.down") {
+                Button {
                     saveDrawingToPhotos()
+                } label: {
+                    Label("Save Drawing to Photos", systemImage: "square.and.arrow.down")
                 }
                 .disabled(strokes.isEmpty && activeStroke.isEmpty)
                 Text("The drawn signature is exported as an image to Photos so you can insert it into compatible PDF, Word, and signing apps. Review the image before using it on a legal or financial document.")
