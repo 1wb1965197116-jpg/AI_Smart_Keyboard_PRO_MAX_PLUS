@@ -108,11 +108,13 @@ struct SportsReminderView: View {
 
             Section("Upcoming games") {
                 if store.games.isEmpty {
-                    ContentUnavailableView(
-                        "No games saved",
-                        systemImage: "sportscourt",
-                        description: Text("Tap Add Game to create your first game reminder.")
-                    )
+                    VStack(spacing: 10) {
+                        Image(systemName: "sportscourt").font(.largeTitle).foregroundStyle(.secondary)
+                        Text("No games saved").font(.headline)
+                        Text("Tap Add Game to create your first game reminder.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else {
                     ForEach(store.games) { game in
                         NavigationLink {
@@ -251,6 +253,6 @@ struct SportsGameDetailView: View {
         }
         .navigationTitle("Game Update")
         .onAppear { score = game.scoreUpdate }
-        .onChange(of: score) { _, newValue in store.updateScore(game, score: newValue) }
+        .onChange(of: score) { newValue in store.updateScore(game, score: newValue) }
     }
 }
