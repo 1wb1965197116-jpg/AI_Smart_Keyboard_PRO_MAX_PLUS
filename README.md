@@ -6,7 +6,7 @@ Native iPhone companion app and custom keyboard extension.
 
 - `AIKeyboardApp/` — SwiftUI companion app and tab navigation.
 - `AIKeyboardApp/Calendar/` — Apple Calendar connection, EventKit permission handling, event reading, and event creation.
-- `AIKeyboardApp/Features/` — feature hub plus saved birthday/holiday occasions and annual local notifications.
+- `AIKeyboardApp/Features/` — feature hub, birthday/holiday occasions, sports game reminders, and local notifications.
 - `AIKeyboardExtension/` — custom UIKit keyboard extension for local text entry.
 - `project.yml` — XcodeGen project definition for the app and embedded keyboard extension.
 
@@ -35,7 +35,7 @@ The Birthday & Holiday Manager stores occasions locally on the device. When noti
 
 The current form supports birthdays, anniversaries, holidays, graduations, reunions, and custom occasions. It does not yet import Contacts birthdays. Reading birthdays from Contacts would require a separate Contacts permission.
 
-## Build requirements
+## Sports game and update reminders\n\nThe AI Studio includes a Sports Game & Update Reminders screen. Users can save a matchup, league, scheduled start time, optional people to notify, and a reminder lead time. The app schedules a local iPhone notification before the game and a follow-up prompt about three hours after the scheduled start to enter a score or result. The score/result can be shared through the iOS share sheet (including Messages), with the user choosing recipients and approving the message. This foundation does not fetch live schedules or scores and does not send messages automatically; a future sports-data service integration is required for automatic game and score detection.\n\n## Build requirements
 
 A native iOS app and keyboard extension must be built, signed, and installed using **Xcode on macOS**. Render and GitHub Pages cannot install a custom keyboard on an iPhone.
 
