@@ -76,7 +76,7 @@ private struct SavedSignatureProfile: Codable, Identifiable {
 private struct AutofillReviewItem: Identifiable {
     let id: String
     let title: String
-    let value: String
+    var value: String
     let matchType: String
     var isApproved: Bool = true
 }
@@ -507,10 +507,11 @@ struct DocumentToolsView: View {
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
-                            Text(item.value)
-                                .font(.body)
-                                .textSelection(.enabled)
+                            TextField("Review or correct this value", text: $item.value)
+                                .textInputAutocapitalization(.words)
+                                .autocorrectionDisabled(item.id == "EMAIL" || item.id == "WEBSITE")
                             Toggle("Approve this field", isOn: $item.isApproved)
+                                .disabled(item.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                                 .font(.subheadline)
                         }
                         .padding(.vertical, 3)
@@ -1071,7 +1072,7 @@ struct DocumentToolsView: View {
 
     private func applyApprovedAutofillFields() {
         var output = documentText
-        let approved = autofillReviewItems.filter(\.isApproved)
+        let approved = autofillReviewItems.filter { $0.isApproved && !$0.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let labelPatterns: [String: String] = [
             "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name",
             "PREFERRED_NAME": "preferred\\s+name",
