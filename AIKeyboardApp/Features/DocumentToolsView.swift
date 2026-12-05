@@ -72,13 +72,23 @@ private struct SavedSignatureProfile: Codable, Identifiable {
     var strokes: [SignatureStroke]
 }
 
+private struct SavedDocumentRecord: Codable, Identifiable {
+    var id: String
+    var title: String
+    var fileName: String
+    var modifiedAt: Date
+}
+
 struct DocumentToolsView: View {
     @State private var profileJSON = ""
     @AppStorage("documentTypedSignature") private var savedSignature = ""
     @AppStorage("documentSignatureFont") private var savedSignatureFont = "SnellRoundhand"
     @AppStorage("documentSignatureDrawingJSON") private var savedDrawingJSON = "[]"
     @AppStorage("documentSignatureProfilesJSON") private var signatureProfilesJSON = "[]"
+    @AppStorage("documentHistoryJSON") private var documentHistoryJSON = "[]"
 
+    @State private var documentHistory: [SavedDocumentRecord] = []
+    @State private var documentName = ""
     @State private var signatureProfiles: [SavedSignatureProfile] = []
     @State private var signatureProfileName = "My Signature"
     @State private var selectedSignatureProfileID = ""
@@ -242,6 +252,28 @@ struct DocumentToolsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            if !documentHistory.isEmpty {
+                Section("Document history") {
+                    ForEach(documentHistory.sorted(by: { $0.modifiedAt > $1.modifiedAt })) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).font(.body)
+                                Text(item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Open") { reopenDocument(item) }
+                                .buttonStyle(.bordered)
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { deleteDocument(item) } label: {
+                                Label("Delete", systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+            }
+
             Section("Fill an existing PDF form") {
                 Button {
                     isImportingPDF = true
@@ -252,6 +284,13 @@ struct DocumentToolsView: View {
                     Text(pdfStatus).font(.footnote).foregroundStyle(.secondary)
                 }
                 if let generatedPDFURL {
+                    TextField("Document name", text: $documentName)
+                        .textInputAutocapitalization(.words)
+                    Button {
+                        saveCurrentPDFToHistory()
+                    } label: {
+                        Label("Save to Document History", systemImage: "archivebox")
+                    }
                     ShareLink(item: generatedPDFURL, preview: SharePreview(generatedPDFURL.lastPathComponent)) {
                         Label("Share AutoFilled PDF", systemImage: "square.and.arrow.up")
                     }
@@ -577,6 +616,10 @@ struct DocumentToolsView: View {
            let decoded = try? JSONDecoder().decode([SavedSignatureProfile].self, from: data) {
             signatureProfiles = decoded
         }
+        if let data = documentHistoryJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([SavedDocumentRecord].self, from: data) {
+            documentHistory = decoded.filter { FileManager.default.fileExists(atPath: historyDirectory.appendingPathComponent($0.fileName).path) }
+        }
         if signatureProfiles.isEmpty,
            let data = savedDrawingJSON.data(using: .utf8),
            let legacyStrokes = try? JSONDecoder().decode([SignatureStroke].self, from: data),
@@ -651,6 +694,64 @@ struct DocumentToolsView: View {
         }
         persistSignatureProfiles()
         statusMessage = "Deleted signature profile ‘\(removedName)’. Other saved profiles are unchanged."
+    }
+
+    private var historyDirectory: URL {
+        let base = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
+        return base.appendingPathComponent("DocumentHistory", isDirectory: true)
+    }
+
+    private func persistDocumentHistory() {
+        guard let data = try? JSONEncoder().encode(documentHistory),
+              let value = String(data: data, encoding: .utf8) else {
+            pdfStatus = "Document history could not be saved."
+            return
+        }
+        documentHistoryJSON = value
+    }
+
+    private func archivePDF(at sourceURL: URL, title proposedTitle: String? = nil) {
+        do {
+            try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true)
+            let cleanTitle = (proposedTitle ?? documentName).trimmingCharacters(in: .whitespacesAndNewlines)
+            let title = cleanTitle.isEmpty ? "Document \(Date.now.formatted(date: .numeric, time: .shortened))" : cleanTitle
+            let id = UUID().uuidString
+            let fileName = "\(id).pdf"
+            let destination = historyDirectory.appendingPathComponent(fileName)
+            try FileManager.default.copyItem(at: sourceURL, to: destination)
+            documentHistory.insert(SavedDocumentRecord(id: id, title: title, fileName: fileName, modifiedAt: Date()), at: 0)
+            documentHistory = Array(documentHistory.prefix(100))
+            persistDocumentHistory()
+            generatedPDFURL = destination
+            documentName = title
+            pdfStatus = "Saved ‘\(title)’ to Document History on this iPhone."
+        } catch {
+            pdfStatus = "The PDF was created, but could not be added to Document History: \(error.localizedDescription)"
+        }
+    }
+
+    private func saveCurrentPDFToHistory() {
+        guard let generatedPDFURL else { return }
+        archivePDF(at: generatedPDFURL)
+    }
+
+    private func reopenDocument(_ item: SavedDocumentRecord) {
+        let url = historyDirectory.appendingPathComponent(item.fileName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            pdfStatus = "This saved document file is missing. Remove its history entry and import the PDF again."
+            return
+        }
+        generatedPDFURL = url
+        documentName = item.title
+        pdfStatus = "Reopened ‘\(item.title)’. You can review it, add stamps or signatures, and share it."
+    }
+
+    private func deleteDocument(_ item: SavedDocumentRecord) {
+        let url = historyDirectory.appendingPathComponent(item.fileName)
+        try? FileManager.default.removeItem(at: url)
+        documentHistory.removeAll { $0.id == item.id }
+        persistDocumentHistory()
+        pdfStatus = "Deleted ‘\(item.title)’ from this iPhone’s document history."
     }
 
     private func saveProfile() {
@@ -861,6 +962,8 @@ struct DocumentToolsView: View {
             return
         }
         generatedPDFURL = outputURL
+        documentName = sourceURL.deletingPathExtension().lastPathComponent + " - AutoFilled"
+        archivePDF(at: outputURL, title: documentName)
         var reviewNote = ""
         if checkboxReviewCount > 0 {
             reviewNote = " \(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
@@ -915,7 +1018,7 @@ struct DocumentToolsView: View {
 
         do {
             try data.write(to: outputURL, options: .atomic)
-            generatedPDFURL = outputURL
+            archivePDF(at: outputURL, title: documentName.isEmpty ? "PDF with Text Stamp" : documentName)
             isPlacingTextStamp = false
             hasSelectedSignaturePoint = false
             pdfStatus = "Text stamp added to page \(selectedSignaturePage + 1). Review the PDF before sharing."
@@ -980,7 +1083,7 @@ struct DocumentToolsView: View {
 
         do {
             try outputData.write(to: outputURL, options: .atomic)
-            generatedPDFURL = outputURL
+            archivePDF(at: outputURL, title: documentName.isEmpty ? "PDF with Signature" : documentName)
             isPlacingPDFSignature = false
             hasSelectedSignaturePoint = false
             pdfStatus = "Handwritten signature placed on page \(selectedSignaturePage + 1). Review the exported PDF carefully before sharing. This is not a cryptographic or identity-verified digital signature."
