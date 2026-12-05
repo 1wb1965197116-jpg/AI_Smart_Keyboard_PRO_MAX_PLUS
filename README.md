@@ -161,3 +161,7 @@ After approval, editable-text AutoFill now reports the result beside each propos
 ## AutoFill match preview
 
 Before approval, each available AutoFill value now shows a possible-match count based on explicit template tokens and supported blank labeled lines in the current editable document. This is a preview only; the final per-field result shown after applying is the actual replacement count. A zero preview means no supported match was detected, so users can leave that field unapproved rather than insert a value elsewhere. Matching remains best-effort and should always be reviewed.
+
+## Expanded common-form recognition
+
+Editable-text AutoFill can now propose separate first/given-name and last/family-name values derived from the saved full name. The first and final name components are used; a last-name proposal is omitted when the saved name contains only one component. Common label aliases now include daytime/primary phone, apartment or unit number, address line 2, municipality, postcode, workplace, and position held. The scanned-PDF OCR label matcher recognizes the corresponding common variants where possible. Current-date filling is limited to date/application/signature-date labels and does not treat date of birth as today's date. Review and approve each value, and verify the result on the actual form before signing or submitting.
