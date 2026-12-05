@@ -105,6 +105,23 @@ struct FeatureHubView: View {
                     }
                 }
 
+                Section("Documents and signatures") {
+                    NavigationLink {
+                        DocumentToolsView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Document AutoFill & Signatures").font(.headline)
+                                Text("Save reusable details, fill document fields, create typed or handwritten signatures, and review before sharing.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "signature").foregroundStyle(.indigo)
+                        }
+                    }
+                }
+
                 Section("Writing and creative tools") {
                     ForEach(features, id: \.0) { feature in
                         HStack(spacing: 14) {
