@@ -3,6 +3,7 @@ import UIKit
 import Security
 import PDFKit
 import UniformTypeIdentifiers
+import Vision
 
 private enum LocalSecureStore {
     static func save(_ value: String, key: String) -> Bool {
@@ -200,7 +201,7 @@ struct DocumentToolsView: View {
                         Label("Share AutoFilled PDF", systemImage: "square.and.arrow.up")
                     }
                 }
-                Text("This fills interactive PDF form fields whose names match your saved details. Scanned or flat PDFs without form fields need a separate OCR and placement workflow.")
+                Text("AutoFill first fills matching interactive PDF fields. If the PDF is scanned or has no form fields, it uses on-device OCR to locate supported labeled lines and add text overlays. Always review the placement.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -514,8 +515,17 @@ struct DocumentToolsView: View {
             }
         }
 
+        if filledCount == 0 {
+            do {
+                filledCount = try ocrAndFillPDF(pdf: pdf, values: values)
+            } catch {
+                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \(error.localizedDescription)"
+                return
+            }
+        }
+
         guard filledCount > 0 else {
-            pdfStatus = "No matching interactive PDF text fields were found. Try a fillable PDF with field names such as FullName, Email, Phone, Address, or Signature."
+            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, or Signature."
             return
         }
 
@@ -526,9 +536,76 @@ struct DocumentToolsView: View {
             return
         }
         generatedPDFURL = outputURL
-        pdfStatus = "Filled \(filledCount) PDF field(s). Review the PDF before signing or submitting it."
+        pdfStatus = "Prepared \(filledCount) field(s) using interactive fields and/or on-device OCR overlays. Review every placement before signing or submitting."
     }
 
+    private func ocrAndFillPDF(pdf: PDFDocument, values: [String: String]) throws -> Int {
+        var inserted = 0
+        let maximumPages = min(pdf.pageCount, 30)
+        for pageIndex in 0..<maximumPages {
+            guard let page = pdf.page(at: pageIndex) else { continue }
+            let pageBounds = page.bounds(for: .mediaBox)
+            let thumbnail = page.thumbnail(of: CGSize(width: 1800, height: 2400), for: .mediaBox)
+            guard let cgImage = thumbnail.cgImage else { continue }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            request.minimumTextHeight = 0.006
+            try VNImageRequestHandler(cgImage: cgImage).perform([request])
+            let observations = (request.results ?? []).sorted {
+                if abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.012 {
+                    return $0.boundingBox.midY > $1.boundingBox.midY
+                }
+                return $0.boundingBox.minX < $1.boundingBox.minX
+            }
+            for observation in observations {
+                guard let candidate = observation.topCandidates(1).first else { continue }
+                guard let key = ocrFieldKey(in: candidate.string),
+                      let value = values[key], !value.isEmpty else { continue }
+                let box = observation.boundingBox
+                let pageX = pageBounds.minX + box.minX * pageBounds.width
+                let pageY = pageBounds.minY + box.minY * pageBounds.height
+                let textHeight = max(box.height * pageBounds.height * 1.25, 12)
+                let labelWidth = box.width * pageBounds.width
+                let remainingWidth = pageBounds.maxX - (pageX + labelWidth) - 8
+                let width = min(max(remainingWidth, pageBounds.width * 0.22), pageBounds.width * 0.58)
+                let preferredX = pageX + labelWidth + 6
+                let fallbackX = pageX + pageBounds.width * 0.34
+                let x = remainingWidth >= pageBounds.width * 0.16 ? preferredX : fallbackX
+                let safeX = min(max(x, pageBounds.minX + 4), pageBounds.maxX - width - 4)
+                let safeY = min(max(pageY - textHeight * 0.12, pageBounds.minY + 3), pageBounds.maxY - textHeight - 3)
+                let annotation = PDFAnnotation(bounds: CGRect(x: safeX, y: safeY, width: width, height: textHeight), forType: .freeText, withProperties: nil)
+                annotation.contents = value
+                annotation.font = .systemFont(ofSize: max(9, textHeight * 0.68))
+                annotation.fontColor = .black
+                annotation.color = .clear
+                annotation.alignment = .left
+                page.addAnnotation(annotation)
+                inserted += 1
+            }
+        }
+        return inserted
+    }
+
+    private func ocrFieldKey(in text: String) -> String? {
+        let value = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns: [(String, String)] = [
+            ("fullname", "^\\s*(full\\s+(legal\\s+)?name|applicant\\s+name|legal\\s+name)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,}|\\[.*\\])?\\s*$"),
+            ("preferredname", "^\\s*preferred\\s+name\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("email", "^\\s*e-?mail(\\s+address)?\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("phone", "^\\s*(phone(\\s+number)?|telephone|mobile\\s+number)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("address", "^\\s*(street\\s+address|mailing\\s+address|address)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("addressline2", "^\\s*(apartment|unit|suite)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("city", "^\\s*(city|town)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("state", "^\\s*(state|province)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("zip", "^\\s*(zip(\\s+code)?|postal\\s+code)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("company", "^\\s*(company|business|employer|organization)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("jobtitle", "^\\s*(job\\s+title|position)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("website", "^\\s*(website|web\\s+site)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("signature", "^\\s*(applicant\\s+signature|signer\\s+signature|signature)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$")
+        ]
+        return patterns.first(where: { value.range(of: $0.1, options: .regularExpression) != nil })?.0
+    }
     private func appendSignature() {
         guard !savedSignature.isEmpty else { return }
         if !completedDocument.isEmpty {
