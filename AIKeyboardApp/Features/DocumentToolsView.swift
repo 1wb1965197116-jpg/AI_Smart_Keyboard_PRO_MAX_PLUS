@@ -1492,6 +1492,7 @@ struct DocumentToolsView: View {
             let pageBounds = page.bounds(for: .mediaBox)
             let thumbnail = page.thumbnail(of: CGSize(width: 1800, height: 2400), for: .mediaBox)
             guard let cgImage = thumbnail.cgImage else { continue }
+            var insertedKeysOnPage = Set<String>()
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = false
@@ -1505,8 +1506,10 @@ struct DocumentToolsView: View {
             }
             for observationIndex in observations.indices {
                 let observation = observations[observationIndex]
-                guard let candidate = observation.topCandidates(1).first else { continue }
+                guard observation.confidence >= 0.55,
+                      let candidate = observation.topCandidates(1).first else { continue }
                 guard let key = ocrFieldKey(in: candidate.string),
+                      insertedKeysOnPage.insert(key).inserted,
                       let value = values[key], !value.isEmpty else { continue }
 
                 // Some forms put the blank writing line beneath its label instead of beside it.
