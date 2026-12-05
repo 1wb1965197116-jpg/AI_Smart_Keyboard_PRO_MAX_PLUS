@@ -21,6 +21,7 @@ final class OccasionManager: ObservableObject {
 
     init() {
         load()
+        refreshFloatingHolidayDates()
         refreshNotificationStatus()
         for item in occasions {
             scheduleNotifications(for: item)
@@ -110,7 +111,6 @@ final class OccasionManager: ObservableObject {
             guard let holidayDate else { continue }
             let exists = occasions.contains {
                 $0.title == name && $0.category == "Holiday"
-                    && monthDayKey($0.date) == monthDayKey(holidayDate)
             }
             if !exists {
                 let item = OccasionItem(title: name, date: holidayDate, category: "Holiday")
@@ -256,6 +256,22 @@ final class OccasionManager: ObservableObject {
     private func monthDayKey(_ date: Date) -> Int {
         let parts = Calendar.current.dateComponents([.month, .day], from: date)
         return (parts.month ?? 0) * 100 + (parts.day ?? 0)
+    }
+
+    private func refreshFloatingHolidayDates() {
+        let year = Calendar.current.component(.year, from: Date())
+        var changed = false
+        for index in occasions.indices {
+            guard let updatedDate = floatingHolidayDate(named: occasions[index].title, year: year) else {
+                continue
+            }
+            if Calendar.current.dateComponents([.year, .month, .day], from: occasions[index].date)
+                != Calendar.current.dateComponents([.year, .month, .day], from: updatedDate) {
+                occasions[index].date = updatedDate
+                changed = true
+            }
+        }
+        if changed { save() }
     }
 
     private func floatingHolidayDate(named title: String, year: Int) -> Date? {
