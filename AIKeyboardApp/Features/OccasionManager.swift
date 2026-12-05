@@ -1,12 +1,14 @@
 import Foundation
 import UserNotifications
 import Combine
+import Contacts
 
 struct OccasionItem: Identifiable, Codable {
     var id: UUID = UUID()
     var title: String
     var date: Date
     var category: String
+    var sourceIdentifier: String? = nil
 }
 
 @MainActor
