@@ -6,7 +6,7 @@ Native iPhone companion app, custom keyboard extension, Apple Calendar synchroni
 
 - `AIKeyboardApp/` — SwiftUI companion app.
 - `AIKeyboardApp/Calendar/` — EventKit Calendar permission flow, event list, and event creation.
-- `AIKeyboardApp/Features/` — birthday/holiday manager, sports reminders, sports message cards, sports replies, and flirt/romance assistant.
+- `AIKeyboardApp/Features/` — birthday/holiday manager, sports reminders, sports message cards, AI messaging, document AutoFill, and signature tools.
 - `AIKeyboardApp/Services/AIBackendClient.swift` — secure HTTPS client for the AI backend.
 - `AIKeyboardExtension/` — UIKit custom keyboard extension.
 - `backend/` — Express API; the OpenAI API key stays on the server.
@@ -59,6 +59,16 @@ The backend instructions require respectful, non-explicit wording and prohibit p
 ## AI Writer
 
 The AI Writer supports four tasks: write a new message from instructions, rewrite existing text, proofread grammar/spelling/punctuation, and summarize. Users can choose Natural, Professional, Friendly, Concise, Persuasive, or Warm tone. The user reviews and shares the result; the app does not send messages automatically.
+
+## Document AutoFill and Signature Studio
+
+The Document Tools screen includes three areas:
+
+- **My Details:** Save a reusable profile containing name, preferred name, email, phone, mailing address, company, job title, and website. Profile data is stored in the iPhone Keychain and is not sent to the AI backend.
+- **Document AutoFill:** Paste text from a form or document. The local AutoFill tool replaces supported placeholders such as `{{FULL_NAME}}`, `{{EMAIL}}`, and `{{PHONE}}`, and fills supported blank label lines such as `Name: ______`, `Address: ______`, `City: ______`, and `Company: ______`. Review and correct the completed draft before sharing or using it.
+- **Signature Studio:** Save a typed signature in several display styles, copy it for insertion, or draw a handwritten signature and export it as an image to Photos. The typed signature can be appended to the completed document text. The saved handwritten image can be inserted into compatible PDF, Word, and e-signing apps using their image-insert tools.
+
+AutoFill currently works on pasted or typed text. It does not yet directly modify PDF form fields, Word files, scanned forms, or sign documents on the user's behalf. Users must review every filled field and apply signatures themselves. Do not save Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers in the reusable profile.
 
 ## Secure AI backend
 
