@@ -160,6 +160,21 @@ struct DocumentToolsView: View {
                 TextEditor(text: $documentText)
                     .frame(minHeight: 190)
                     .accessibilityLabel("Document text to autofill")
+                Button("Load Sample Form") {
+                    documentText = """
+                    Full Name: __________
+                    Email: __________
+                    Phone: __________
+                    Street Address: __________
+                    City: __________
+                    State: __________
+                    ZIP Code: __________
+                    Company: __________
+                    Job Title: __________
+                    """
+                    completedDocument = ""
+                    statusMessage = "Sample form loaded. Add your details under My Details, then tap AutoFill Document."
+                }
                 Text("AutoFill recognizes supported labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, and Job Title. It also replaces tokens such as {{FULL_NAME}} and {{EMAIL}}.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -256,6 +271,12 @@ struct DocumentToolsView: View {
                         activeStroke.removeAll()
                     }
                     .foregroundStyle(.red)
+                    Button("Clear Saved Drawing", role: .destructive) {
+                        strokes.removeAll()
+                        activeStroke.removeAll()
+                        savedDrawingJSON = "[]"
+                        statusMessage = "Saved drawing cleared from this app. The exported copy in Photos remains there until you delete it."
+                    }
                 }
                 Button {
                     saveDrawingToPhotos()
@@ -391,7 +412,7 @@ struct DocumentToolsView: View {
         let allStrokes = strokes + (activeStroke.isEmpty ? [] : [SignatureStroke(points: activeStroke)])
         guard !allStrokes.isEmpty else { return }
         let imageView = SignatureImageView(strokes: allStrokes)
-            .frame(width: 900, height: 220)
+            .frame(width: 900, height: 510)
             .background(Color.clear)
         let renderer = ImageRenderer(content: imageView)
         renderer.scale = 3
