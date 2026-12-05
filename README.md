@@ -187,3 +187,9 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 - PDF AutoFill now stops if the untouched source PDF cannot be copied into on-device Document History.
 - The app reports the storage/backup issue and does not proceed with field filling until the original can be preserved.
 - This applies to imported PDFs and camera-created scan PDFs; PDFs already stored in Document History are treated as their own preserved source.
+
+
+### Scan-to-Word OCR quality checks
+- Scan-to-Word extraction now ignores OCR lines with confidence below 0.35 and reports how many low-confidence lines were skipped.
+- OCR reading order sorts lines top-to-bottom and left-to-right within nearby rows.
+- The completion message reports pages with readable text out of pages processed, and warns when a scan exceeds the 30-page processing limit.
