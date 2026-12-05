@@ -11,6 +11,20 @@ struct SportsReplyResponse: Decodable {
     let model: String?
 }
 
+struct FlirtMessageRequest: Encodable {
+    let message: String
+    let tone: String
+    let context: String
+    let mode: String
+    let intensity: Int
+}
+
+struct FlirtMessageResponse: Decodable {
+    let messages: [String]?
+    let error: String?
+    let model: String?
+}
+
 enum AIBackendError: LocalizedError {
     case invalidBaseURL
     case invalidResponse
@@ -26,7 +40,7 @@ enum AIBackendError: LocalizedError {
         case .serverMessage(let message):
             return message
         case .emptyReplies:
-            return "The AI did not return reply suggestions. Please try again."
+            return "The AI did not return message suggestions. Please try again."
         }
     }
 }
@@ -37,6 +51,47 @@ enum AIBackendClient {
         tone: String,
         baseURL: String
     ) async throws -> [String] {
+        let response: SportsReplyResponse = try await post(
+            path: "/api/sports/replies",
+            body: SportsReplyRequest(message: message, tone: tone),
+            baseURL: baseURL
+        )
+        guard let replies = response.replies, !replies.isEmpty else {
+            throw AIBackendError.serverMessage(response.error ?? AIBackendError.emptyReplies.localizedDescription)
+        }
+        return replies
+    }
+
+    static func generateFlirtMessages(
+        message: String,
+        tone: String,
+        context: String,
+        mode: String,
+        intensity: Int,
+        baseURL: String
+    ) async throws -> [String] {
+        let response: FlirtMessageResponse = try await post(
+            path: "/api/writing/flirt",
+            body: FlirtMessageRequest(
+                message: message,
+                tone: tone,
+                context: context,
+                mode: mode,
+                intensity: intensity
+            ),
+            baseURL: baseURL
+        )
+        guard let messages = response.messages, !messages.isEmpty else {
+            throw AIBackendError.serverMessage(response.error ?? AIBackendError.emptyReplies.localizedDescription)
+        }
+        return messages
+    }
+
+    private static func post<Body: Encodable, Response: Decodable>(
+        path: String,
+        body: Body,
+        baseURL: String
+    ) async throws -> Response {
         let trimmedBase = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var components = URLComponents(string: trimmedBase),
               let host = components.host else {
@@ -48,11 +103,8 @@ enum AIBackendClient {
             throw AIBackendError.invalidBaseURL
         }
 
-        components.path = components.path
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            .isEmpty
-            ? "/api/sports/replies"
-            : "/" + components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/sports/replies"
+        let basePath = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        components.path = basePath.isEmpty ? path : "/" + basePath + path
         components.query = nil
         components.fragment = nil
         guard let url = components.url else { throw AIBackendError.invalidBaseURL }
@@ -61,24 +113,24 @@ enum AIBackendClient {
         request.httpMethod = "POST"
         request.timeoutInterval = 45
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(
-            SportsReplyRequest(message: message, tone: tone)
-        )
+        request.httpBody = try JSONEncoder().encode(body)
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw AIBackendError.invalidResponse
         }
 
-        let decoded = try? JSONDecoder().decode(SportsReplyResponse.self, from: data)
+        let decoded = try? JSONDecoder().decode(Response.self, from: data)
         guard (200..<300).contains(http.statusCode) else {
-            throw AIBackendError.serverMessage(
-                decoded?.error ?? "The AI server returned HTTP \(http.statusCode)."
-            )
+            if let sports = decoded as? SportsReplyResponse, let error = sports.error {
+                throw AIBackendError.serverMessage(error)
+            }
+            if let flirt = decoded as? FlirtMessageResponse, let error = flirt.error {
+                throw AIBackendError.serverMessage(error)
+            }
+            throw AIBackendError.serverMessage("The AI server returned HTTP \\(http.statusCode).")
         }
-        guard let replies = decoded?.replies, !replies.isEmpty else {
-            throw AIBackendError.emptyReplies
-        }
-        return replies
+        guard let decoded else { throw AIBackendError.invalidResponse }
+        return decoded
     }
 }
