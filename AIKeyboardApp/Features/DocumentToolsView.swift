@@ -880,7 +880,7 @@ struct DocumentToolsView: View {
     private func importEditableDocument(_ result: Result<[URL], Error>) {
         switch result {
         case .failure(let error):
-            editableDocumentStatus = "Could not import the document: \\(error.localizedDescription)"
+            editableDocumentStatus = "Could not import the document: \(error.localizedDescription)"
         case .success(let urls):
             guard let url = urls.first else { editableDocumentStatus = "No document was selected."; return }
             let hasAccess = url.startAccessingSecurityScopedResource()
@@ -901,8 +901,8 @@ struct DocumentToolsView: View {
                 completedDocument = ""
                 importedDocumentName = url.deletingPathExtension().lastPathComponent
                 exportedWordDocumentURL = nil
-                editableDocumentStatus = "Imported \\(url.lastPathComponent). Edit the text above, then export a new Word file."
-            } catch { editableDocumentStatus = "Import failed: \\(error.localizedDescription)" }
+                editableDocumentStatus = "Imported \(url.lastPathComponent). Edit the text above, then export a new Word file."
+            } catch { editableDocumentStatus = "Import failed: \(error.localizedDescription)" }
         }
     }
 
@@ -910,7 +910,7 @@ struct DocumentToolsView: View {
         guard let archive = Archive(url: url, accessMode: .read), let entry = archive["word/document.xml"] else {
             throw NSError(domain: "DOCXImport", code: 3, userInfo: [NSLocalizedDescriptionKey: "This file is not a readable DOCX document."])
         }
-        let xmlURL = FileManager.default.temporaryDirectory.appendingPathComponent("docx-\\(UUID().uuidString).xml")
+        let xmlURL = FileManager.default.temporaryDirectory.appendingPathComponent("docx-\(UUID().uuidString).xml")
         defer { try? FileManager.default.removeItem(at: xmlURL) }
         try archive.extract(entry, to: xmlURL)
         guard let parser = XMLParser(contentsOf: xmlURL) else { throw NSError(domain: "DOCXImport", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not read the Word document text."]) }
@@ -927,8 +927,8 @@ struct DocumentToolsView: View {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("\\(base)-Edited-\\(UUID().uuidString.prefix(8)).docx")
             try createDOCXDocument(from: documentText, at: url)
             exportedWordDocumentURL = url
-            editableDocumentStatus = "Created \\(url.lastPathComponent). Review it before sharing."
-        } catch { editableDocumentStatus = "Word export failed: \\(error.localizedDescription)" }
+            editableDocumentStatus = "Created \(url.lastPathComponent). Review it before sharing."
+        } catch { editableDocumentStatus = "Word export failed: \(error.localizedDescription)" }
     }
 
     private func createDOCXDocument(from text: String, at url: URL) throws {
@@ -1667,8 +1667,8 @@ private final class DOCXTextExtractor: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
         let name = qName ?? elementName
         if name == "w:t" || name.hasSuffix(":t") { insideText = true }
-        if name == "w:tab" || name.hasSuffix(":tab") { text += "\\t" }
-        if name == "w:br" || name.hasSuffix(":br") { text += "\\n" }
+        if name == "w:tab" || name.hasSuffix(":tab") { text += "\t" }
+        if name == "w:br" || name.hasSuffix(":br") { text += "\n" }
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) { if insideText { text += string } }
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
