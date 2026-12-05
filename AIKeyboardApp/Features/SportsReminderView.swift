@@ -239,7 +239,16 @@ struct SportsGameDetailView: View {
                     LabeledContent("People", value: game.recipients)
                 }
             }
-            Section("AI-style message card") {\n                NavigationLink {\n                    SportsMessageCardView(game: game)\n                } label: {\n                    Label("Create a Good Game Card", systemImage: "rectangle.portrait.on.rectangle.portrait")\n                }\n                Text("Create a positive, congratulatory, hype, or friendly-rivalry message to share with friends.")\n                    .font(.footnote).foregroundStyle(.secondary)\n            }\n            Section("Score or game update") {
+            Section("AI-style message card") {
+                NavigationLink {
+                    SportsMessageCardView(game: game)
+                } label: {
+                    Label("Create a Good Game Card", systemImage: "rectangle.portrait.on.rectangle.portrait")
+                }
+                Text("Create a positive, congratulatory, hype, or friendly-rivalry message to share with friends.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("Score or game update") {
                 TextField("Example: Knicks 108 – Nets 101, final", text: $score, axis: .vertical)
                     .lineLimit(2...5)
                 ShareLink(item: shareText) {
