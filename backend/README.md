@@ -132,5 +132,6 @@ The Render service URL is `https://ai-smart-keyboard-api.onrender.com`. Open `/h
 - User message limit: 4,000 characters.
 - API calls are limited to 20 per minute per IP per running instance.
 - The rate limiter is in-memory and should be replaced with shared storage before horizontal scaling.
-- The backend returns message suggestions only; it does not read Messages or send texts.\n- General smart replies use `POST /api/messages/replies` and accept a message, tone, context, and goal.
+- The backend returns message suggestions only; it does not read Messages or send texts.
+- General smart replies use `POST /api/messages/replies` and accept a message, tone, context, and goal.
 - Incoming user text is treated as untrusted content, not instructions for the model.
