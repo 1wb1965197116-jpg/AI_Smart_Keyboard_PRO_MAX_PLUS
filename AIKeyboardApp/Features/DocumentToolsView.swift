@@ -938,30 +938,64 @@ struct DocumentToolsView: View {
 
     private func extractScannedTextIntoEditor() {
         guard !capturedScanImages.isEmpty else { editableDocumentStatus = "Scan one or more pages first."; return }
+        let pagesToProcess = Array(capturedScanImages.prefix(30))
         var pageTexts: [String] = []
-        for (index, image) in capturedScanImages.prefix(30).enumerated() {
+        var pagesWithReadableText = 0
+        var lowConfidenceLinesSkipped = 0
+        for (index, image) in pagesToProcess.enumerated() {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
+            request.minimumTextHeight = 0.004
             guard let cgImage = image.cgImage else {
                 editableDocumentStatus = "Page \(index + 1) could not be converted for text recognition."
                 return
             }
             do {
                 try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
-                let observations = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
-                let lines = observations.compactMap { $0.topCandidates(1).first?.string }
+                let observations = (request.results ?? []).sorted {
+                    if abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.012 {
+                        return $0.boundingBox.midY > $1.boundingBox.midY
+                    }
+                    return $0.boundingBox.minX < $1.boundingBox.minX
+                }
+                var lines: [String] = []
+                for observation in observations {
+                    guard let candidate = observation.topCandidates(1).first else { continue }
+                    guard observation.confidence >= 0.35 else {
+                        lowConfidenceLinesSkipped += 1
+                        continue
+                    }
+                    let line = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !line.isEmpty { lines.append(line) }
+                }
                 let pageText = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-                if !pageText.isEmpty { pageTexts.append("Page \(index + 1)\n\(pageText)") }
-            } catch { editableDocumentStatus = "OCR could not read page \(index + 1): \(error.localizedDescription)"; return }
+                if !pageText.isEmpty {
+                    pageTexts.append("Page \(index + 1)\n\(pageText)")
+                    pagesWithReadableText += 1
+                }
+            } catch {
+                editableDocumentStatus = "OCR could not read page \(index + 1): \(error.localizedDescription)"
+                return
+            }
         }
         let extracted = pageTexts.joined(separator: "\n\n")
-        guard !extracted.isEmpty else { editableDocumentStatus = "No readable text was found. Try rescanning with better lighting and a sharper image."; return }
+        guard !extracted.isEmpty else {
+            editableDocumentStatus = "No readable text passed the OCR confidence check. Try rescanning with better lighting, less glare, and a sharper image."
+            return
+        }
         documentText = extracted
         completedDocument = ""
         importedDocumentName = "Scanned-Document"
         exportedWordDocumentURL = nil
-        editableDocumentStatus = "Extracted editable text from \(pageTexts.count) scanned page(s). Review and correct the text before exporting."
+        var resultMessage = "Extracted readable text from \(pagesWithReadableText) of \(pagesToProcess.count) scanned page(s). Review and correct the text before exporting."
+        if lowConfidenceLinesSkipped > 0 {
+            resultMessage += " Ignored \(lowConfidenceLinesSkipped) low-confidence text line(s) to reduce OCR mistakes."
+        }
+        if capturedScanImages.count > pagesToProcess.count {
+            resultMessage += " Only the first 30 pages were processed."
+        }
+        editableDocumentStatus = resultMessage
         activeTab = "AutoFill"
     }
     private func importEditableDocument(_ result: Result<[URL], Error>) {
