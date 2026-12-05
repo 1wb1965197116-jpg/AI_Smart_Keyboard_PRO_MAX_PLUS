@@ -86,6 +86,10 @@ struct DocumentToolsView: View {
     @State private var capturedScanImage: UIImage?
     @State private var generatedPDFURL: URL?
     @State private var pdfStatus: String?
+    @State private var isPlacingPDFSignature = false
+    @State private var selectedSignaturePage = 0
+    @State private var selectedSignaturePoint = CGPoint(x: 0.5, y: 0.5)
+    @State private var hasSelectedSignaturePoint = false
 
     private let signatureFonts = [
         ("SnellRoundhand", "Handwritten"),
@@ -235,6 +239,42 @@ struct DocumentToolsView: View {
                 Text("AutoFill first fills matching interactive PDF fields. If the PDF is scanned or has no form fields, it uses on-device OCR to locate supported labeled lines and add text overlays. Always review the placement.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+
+                if let generatedPDFURL {
+                    Button {
+                        isPlacingPDFSignature = true
+                        hasSelectedSignaturePoint = false
+                    } label: {
+                        Label("Place Handwritten Signature on PDF", systemImage: "signature")
+                    }
+                    if isPlacingPDFSignature {
+                        Text("Tap the PDF where the center of your signature should appear.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        PDFSignaturePlacementView(url: generatedPDFURL) { pageIndex, normalizedPoint in
+                            selectedSignaturePage = pageIndex
+                            selectedSignaturePoint = normalizedPoint
+                            hasSelectedSignaturePoint = true
+                        }
+                        .frame(height: 420)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35)))
+                        if hasSelectedSignaturePoint {
+                            Text("Signature position selected on page \(selectedSignaturePage + 1).")
+                                .font(.footnote)
+                            Button {
+                                applyHandwrittenSignature()
+                            } label: {
+                                Label("Apply Signature and Prepare PDF", systemImage: "checkmark.seal")
+                            }
+                            .disabled(savedDrawingJSON == "[]")
+                        }
+                        Button("Cancel Signature Placement") {
+                            isPlacingPDFSignature = false
+                            hasSelectedSignaturePoint = false
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
             }
 
             Section {
@@ -611,6 +651,67 @@ struct DocumentToolsView: View {
         pdfStatus = "Prepared \(filledCount) field(s) using interactive fields and/or on-device OCR overlays. Review every placement before signing or submitting."
     }
 
+    private func applyHandwrittenSignature() {
+        guard hasSelectedSignaturePoint,
+              let data = savedDrawingJSON.data(using: .utf8),
+              let savedStrokes = try? JSONDecoder().decode([SignatureStroke].self, from: data),
+              !savedStrokes.isEmpty,
+              let sourceURL = generatedPDFURL,
+              let document = PDFDocument(url: sourceURL),
+              selectedSignaturePage >= 0,
+              selectedSignaturePage < document.pageCount,
+              let page = document.page(at: selectedSignaturePage) else {
+            pdfStatus = "Draw and save a handwritten signature first, then select a PDF position."
+            return
+        }
+
+        let signatureView = SignatureImageView(strokes: savedStrokes)
+            .frame(width: 900, height: 510)
+        let imageRenderer = ImageRenderer(content: signatureView)
+        imageRenderer.scale = 2
+        guard let signatureImage = imageRenderer.uiImage else {
+            pdfStatus = "The saved handwritten signature image could not be prepared."
+            return
+        }
+
+        let pageBounds = page.bounds(for: .mediaBox)
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageBounds.size))
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Signed-Review-\(UUID().uuidString).pdf")
+        let signatureWidth = pageBounds.width * 0.34
+        let signatureHeight = signatureWidth * (signatureImage.size.height / max(signatureImage.size.width, 1))
+        let centerX = selectedSignaturePoint.x * pageBounds.width
+        let centerY = selectedSignaturePoint.y * pageBounds.height
+        let signatureRect = CGRect(
+            x: min(max(centerX - signatureWidth / 2, 0), max(pageBounds.width - signatureWidth, 0)),
+            y: min(max(centerY - signatureHeight / 2, 0), max(pageBounds.height - signatureHeight, 0)),
+            width: signatureWidth,
+            height: signatureHeight
+        )
+
+        let outputData = renderer.pdfData { context in
+            for pageIndex in 0..<document.pageCount {
+                guard let currentPage = document.page(at: pageIndex) else { continue }
+                let bounds = currentPage.bounds(for: .mediaBox)
+                context.beginPage(withBounds: CGRect(origin: .zero, size: bounds.size), pageInfo: [:])
+                currentPage.draw(with: .mediaBox, to: context.cgContext)
+                if pageIndex == selectedSignaturePage {
+                    signatureImage.draw(in: signatureRect)
+                }
+            }
+        }
+
+        do {
+            try outputData.write(to: outputURL, options: .atomic)
+            generatedPDFURL = outputURL
+            isPlacingPDFSignature = false
+            hasSelectedSignaturePoint = false
+            pdfStatus = "Handwritten signature placed on page \(selectedSignaturePage + 1). Review the exported PDF carefully before sharing. This is not a cryptographic or identity-verified digital signature."
+        } catch {
+            pdfStatus = "The signature was positioned, but the PDF could not be saved: \(error.localizedDescription)"
+        }
+    }
+
     private func ocrAndFillPDF(pdf: PDFDocument, values: [String: String]) throws -> Int {
         var inserted = 0
         let maximumPages = min(pdf.pageCount, 30)
@@ -809,6 +910,59 @@ private struct CameraDocumentPicker: UIViewControllerRepresentable {
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
             picker.dismiss(animated: true)
+        }
+    }
+}
+
+
+private struct PDFSignaturePlacementView: UIViewRepresentable {
+    let url: URL
+    let onTap: (Int, CGPoint) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap)
+    }
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.document = PDFDocument(url: url)
+        let recognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(recognizer)
+        context.coordinator.pdfView = view
+        return view
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {
+        context.coordinator.onTap = onTap
+        if uiView.document?.documentURL != url {
+            uiView.document = PDFDocument(url: url)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        weak var pdfView: PDFView?
+        var onTap: (Int, CGPoint) -> Void
+
+        init(onTap: @escaping (Int, CGPoint) -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let pdfView,
+                  let document = pdfView.document else { return }
+            let location = recognizer.location(in: pdfView)
+            guard let page = pdfView.page(for: location, nearest: false) else { return }
+            let pagePoint = pdfView.convert(location, to: page)
+            let bounds = page.bounds(for: .mediaBox)
+            guard bounds.width > 0, bounds.height > 0 else { return }
+            let normalized = CGPoint(
+                x: min(max((pagePoint.x - bounds.minX) / bounds.width, 0), 1),
+                y: min(max((bounds.maxY - pagePoint.y) / bounds.height, 0), 1)
+            )
+            onTap(document.index(for: page), normalized)
         }
     }
 }
