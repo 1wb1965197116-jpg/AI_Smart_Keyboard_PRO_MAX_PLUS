@@ -90,11 +90,17 @@ struct BirthdayHolidayView: View {
                             .foregroundStyle(.secondary)
                     } else {
                         ForEach(manager.occasions) { item in
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 8) {
                                 Text(item.title).font(.headline)
                                 Text("\(item.category) • \(item.date.formatted(date: .abbreviated, time: .omitted))")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                NavigationLink {
+                                    OccasionGreetingView(occasion: item)
+                                } label: {
+                                    Label("Create greeting", systemImage: "sparkles")
+                                        .font(.subheadline)
+                                }
                             }
                             .swipeActions {
                                 Button(role: .destructive) {
