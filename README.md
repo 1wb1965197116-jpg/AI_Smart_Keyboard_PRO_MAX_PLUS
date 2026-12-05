@@ -96,7 +96,13 @@ Open the health URL above. The response should include:
 
 If `aiConfigured` is false, check that the Render variable is named exactly `OPENAI_API_KEY`, save it, and wait for the service to finish redeploying. Do not share the key in chat.
 
-### Backend limits
+### Document scanning and AutoFill
+
+The iPhone document tools can scan multiple pages, create a PDF, and use on-device Vision OCR to recognize supported printed form labels. AutoFill can match saved My Details fields for full/first/last/preferred name, email, phone variants, mailing/residential address, apartment/unit, city, state, ZIP/postal code, company/employer, job title/occupation, website, signature text, and common date labels. First and last name are derived from the saved full name. OCR placement is best-effort and depends on scan quality and form layout; review every filled field and correct uncertain results before signing or submitting. Checkbox and radio answers are left for the user.
+
+Scanned text can also be extracted into the editable document editor, corrected, and exported as a new basic DOCX. Imported DOCX/RTF/TXT files can be edited and exported; DOCX import preserves readable text and paragraph breaks but does not preserve advanced formatting, tables, images, or tracked changes. The original imported file is not overwritten. OCR runs on-device; a document is shared only when the user chooses to export or share it.
+
+## Backend limits
 
 - User text is limited to 4,000 characters.
 - Only supported tones, contexts, and intensity values are accepted.
