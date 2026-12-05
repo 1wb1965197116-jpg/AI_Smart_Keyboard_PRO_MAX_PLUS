@@ -98,6 +98,9 @@ struct DocumentToolsView: View {
 
     @State private var documentHistory: [SavedDocumentRecord] = []
     @State private var documentHistorySearchText = ""
+    @State private var isRenamingHistoryDocument = false
+    @State private var historyDocumentToRenameID: String?
+    @State private var historyDocumentRenameDraft = ""
     @State private var documentName = ""
     @State private var signatureProfiles: [SavedSignatureProfile] = []
     @State private var signatureProfileName = "My Signature"
@@ -165,6 +168,17 @@ struct DocumentToolsView: View {
         .navigationTitle("Document Tools")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadSavedData)
+        .alert("Rename saved document", isPresented: $isRenamingHistoryDocument) {
+            TextField("Document name", text: $historyDocumentRenameDraft)
+            Button("Cancel", role: .cancel) {
+                historyDocumentToRenameID = nil
+            }
+            Button("Save") {
+                renameHistoryDocument()
+            }
+        } message: {
+            Text("Choose a name that will help you find this PDF later.")
+        }
         .sheet(isPresented: $isShowingPDFReview) {
             if let pdfReviewURL {
                 NavigationStack {
@@ -350,16 +364,26 @@ struct DocumentToolsView: View {
                                 Spacer()
                                 Button("Open") { reopenDocument(item) }
                                     .buttonStyle(.bordered)
-                                if FileManager.default.fileExists(atPath: historyDirectory.appendingPathComponent(item.fileName).path) {
-                                    ShareLink(
-                                        item: historyDirectory.appendingPathComponent(item.fileName),
-                                        preview: SharePreview(item.title)
-                                    ) {
-                                        Image(systemName: "square.and.arrow.up")
+                                Menu {
+                                    Button {
+                                        historyDocumentToRenameID = item.id
+                                        historyDocumentRenameDraft = item.title
+                                        isRenamingHistoryDocument = true
+                                    } label: {
+                                        Label("Rename", systemImage: "pencil")
                                     }
-                                    .buttonStyle(.bordered)
-                                    .accessibilityLabel("Share \(item.title)")
+                                    if FileManager.default.fileExists(atPath: historyDirectory.appendingPathComponent(item.fileName).path) {
+                                        ShareLink(
+                                            item: historyDirectory.appendingPathComponent(item.fileName),
+                                            preview: SharePreview(item.title)
+                                        ) {
+                                            Label("Share PDF", systemImage: "square.and.arrow.up")
+                                        }
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
                                 }
+                                .accessibilityLabel("More actions for \(item.title)")
                             }
                             .swipeActions {
                                 Button(role: .destructive) { deleteDocument(item) } label: {
@@ -928,6 +952,24 @@ struct DocumentToolsView: View {
     private func saveCurrentPDFToHistory() {
         guard let generatedPDFURL else { return }
         archivePDF(at: generatedPDFURL)
+    }
+
+    private func renameHistoryDocument() {
+        let newTitle = historyDocumentRenameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newTitle.isEmpty,
+              let id = historyDocumentToRenameID,
+              let index = documentHistory.firstIndex(where: { $0.id == id }) else {
+            pdfStatus = "Enter a document name before saving."
+            return
+        }
+        documentHistory[index].title = newTitle
+        documentHistory[index].modifiedAt = Date()
+        persistDocumentHistory()
+        if generatedPDFURL?.lastPathComponent == documentHistory[index].fileName {
+            documentName = newTitle
+        }
+        pdfStatus = "Document renamed to ‘\(newTitle)’."
+        historyDocumentToRenameID = nil
     }
 
     private func reopenDocument(_ item: SavedDocumentRecord) {
