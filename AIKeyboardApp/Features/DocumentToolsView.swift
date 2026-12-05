@@ -5,6 +5,7 @@ import PDFKit
 import UniformTypeIdentifiers
 import Vision
 import VisionKit
+import ZIPFoundation
 
 private enum LocalSecureStore {
     static func save(_ value: String, key: String) -> Bool {
@@ -103,6 +104,10 @@ struct DocumentToolsView: View {
     @State private var statusMessage: String?
     @State private var exportedSignatureImage: Image?
     @State private var isImportingPDF = false
+    @State private var isImportingEditableDocument = false
+    @State private var importedDocumentName = ""
+    @State private var exportedWordDocumentURL: URL?
+    @State private var editableDocumentStatus: String?
     @State private var isShowingCameraScanner = false
     @State private var capturedScanImage: UIImage?
     @State private var capturedScanPageCount = 0
@@ -232,6 +237,36 @@ struct DocumentToolsView: View {
                     statusMessage = "Sample form loaded. Add your details under My Details, then tap AutoFill Document."
                 }
                 Text("AutoFill recognizes supported labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, and Job Title. It also replaces tokens such as {{FULL_NAME}} and {{EMAIL}}.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Word and text document editor") {
+                Button {
+                    isImportingEditableDocument = true
+                } label: {
+                    Label("Import Word, RTF, or Text File", systemImage: "doc.badge.plus")
+                }
+                if !importedDocumentName.isEmpty {
+                    Text("Editing: \\(importedDocumentName)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if let editableDocumentStatus {
+                    Text(editableDocumentStatus).font(.footnote).foregroundStyle(.secondary)
+                }
+                Button {
+                    exportEditedWordDocument()
+                } label: {
+                    Label("Export Edited Word Document", systemImage: "doc.badge.arrow.up")
+                }
+                .disabled(documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                if let exportedWordDocumentURL {
+                    ShareLink(item: exportedWordDocumentURL, preview: SharePreview(exportedWordDocumentURL.lastPathComponent)) {
+                        Label("Share Edited Word Document", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Text("Imports .docx, .rtf, and .txt into the editor above. DOCX formatting is converted to editable text; exporting creates a new Word document with basic paragraph formatting. The original file is not overwritten.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -463,6 +498,13 @@ struct DocumentToolsView: View {
                 createPDFAndAutofill(from: images)
             }
             .ignoresSafeArea()
+        }
+        .fileImporter(
+            isPresented: $isImportingEditableDocument,
+            allowedContentTypes: [UTType(filenameExtension: "docx") ?? .data, .rtf, .plainText],
+            allowsMultipleSelection: false
+        ) { result in
+            importEditableDocument(result)
         }
         .fileImporter(isPresented: $isImportingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
             switch result {
@@ -794,6 +836,81 @@ struct DocumentToolsView: View {
         statusMessage = "Your details are saved securely in this iPhone's Keychain."
     }
 
+    private func importEditableDocument(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            editableDocumentStatus = "Could not import the document: \\(error.localizedDescription)"
+        case .success(let urls):
+            guard let url = urls.first else { editableDocumentStatus = "No document was selected."; return }
+            let hasAccess = url.startAccessingSecurityScopedResource()
+            defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let ext = url.pathExtension.lowercased()
+                let importedText: String
+                switch ext {
+                case "docx": importedText = try extractTextFromDOCX(at: url)
+                case "rtf":
+                    let data = try Data(contentsOf: url)
+                    importedText = try NSAttributedString(data: data, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil).string
+                case "txt", "text": importedText = try String(contentsOf: url, encoding: .utf8)
+                default: throw NSError(domain: "DocumentImport", code: 1, userInfo: [NSLocalizedDescriptionKey: "Choose a DOCX, RTF, or TXT file."])
+                }
+                guard !importedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw NSError(domain: "DocumentImport", code: 2, userInfo: [NSLocalizedDescriptionKey: "The selected document contains no readable text."]) }
+                documentText = importedText
+                completedDocument = ""
+                importedDocumentName = url.deletingPathExtension().lastPathComponent
+                exportedWordDocumentURL = nil
+                editableDocumentStatus = "Imported \\(url.lastPathComponent). Edit the text above, then export a new Word file."
+            } catch { editableDocumentStatus = "Import failed: \\(error.localizedDescription)" }
+        }
+    }
+
+    private func extractTextFromDOCX(at url: URL) throws -> String {
+        guard let archive = Archive(url: url, accessMode: .read), let entry = archive["word/document.xml"] else {
+            throw NSError(domain: "DOCXImport", code: 3, userInfo: [NSLocalizedDescriptionKey: "This file is not a readable DOCX document."])
+        }
+        let xmlURL = FileManager.default.temporaryDirectory.appendingPathComponent("docx-\\(UUID().uuidString).xml")
+        defer { try? FileManager.default.removeItem(at: xmlURL) }
+        try archive.extract(entry, to: xmlURL)
+        guard let parser = XMLParser(contentsOf: xmlURL) else { throw NSError(domain: "DOCXImport", code: 4, userInfo: [NSLocalizedDescriptionKey: "Could not read the Word document text."]) }
+        let extractor = DOCXTextExtractor()
+        parser.delegate = extractor
+        guard parser.parse(), !extractor.text.isEmpty else { throw parser.parserError ?? NSError(domain: "DOCXImport", code: 5, userInfo: [NSLocalizedDescriptionKey: "Could not extract text from this Word document."]) }
+        return extractor.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func exportEditedWordDocument() {
+        guard !documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        do {
+            let base = (importedDocumentName.isEmpty ? "Edited-Document" : importedDocumentName).replacingOccurrences(of: "/", with: "-")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\\(base)-Edited-\\(UUID().uuidString.prefix(8)).docx")
+            try createDOCXDocument(from: documentText, at: url)
+            exportedWordDocumentURL = url
+            editableDocumentStatus = "Created \\(url.lastPathComponent). Review it before sharing."
+        } catch { editableDocumentStatus = "Word export failed: \\(error.localizedDescription)" }
+    }
+
+    private func createDOCXDocument(from text: String, at url: URL) throws {
+        guard let archive = Archive(url: url, accessMode: .create) else { throw NSError(domain: "DOCXExport", code: 6, userInfo: [NSLocalizedDescriptionKey: "Could not create a Word document archive."]) }
+        let paragraphs = text.components(separatedBy: .newlines).map { "<w:p><w:r><w:t xml:space=\\"preserve\\">\\(xmlEscaped($0))</w:t></w:r></w:p>" }.joined()
+        let files: [(String, String)] = [
+            ("[Content_Types].xml", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Types xmlns=\\"http://schemas.openxmlformats.org/package/2006/content-types\\"><Default Extension=\\"rels\\" ContentType=\\"application/vnd.openxmlformats-package.relationships+xml\\"/><Default Extension=\\"xml\\" ContentType=\\"application/xml\\"/><Override PartName=\\"/word/document.xml\\" ContentType=\\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\\"/></Types>"),
+            ("_rels/.rels", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Relationships xmlns=\\"http://schemas.openxmlformats.org/package/2006/relationships\\"><Relationship Id=\\"rId1\\" Type=\\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\\" Target=\\"word/document.xml\\"/></Relationships>"),
+            ("word/document.xml", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><w:document xmlns:w=\\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\\"><w:body>\\(paragraphs)<w:sectPr><w:pgSz w:w=\\"12240\\" w:h=\\"15840\\"/><w:pgMar w:top=\\"1440\\" w:right=\\"1440\\" w:bottom=\\"1440\\" w:left=\\"1440\\"/></w:sectPr></w:body></w:document>")
+        ]
+        for (path, content) in files {
+            let data = Data(content.utf8)
+            try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(data.count), provider: { position, size in
+                let lower = Int(position)
+                let upper = min(lower + size, data.count)
+                return lower <= upper ? data.subdata(in: lower..<upper) : Data()
+            })
+        }
+    }
+
+    private func xmlEscaped(_ value: String) -> String {
+        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\\\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")
+    }
     private func fillDocument() {
         if hasProfileData { saveProfile() }
         var output = documentText
@@ -1454,5 +1571,22 @@ private struct PDFReviewPreviewView: UIViewRepresentable {
         if uiView.document?.documentURL != url {
             uiView.document = PDFDocument(url: url)
         }
+    }
+}
+
+private final class DOCXTextExtractor: NSObject, XMLParserDelegate {
+    private(set) var text = ""
+    private var insideText = false
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
+        let name = qName ?? elementName
+        if name == "w:t" || name.hasSuffix(":t") { insideText = true }
+        if name == "w:tab" || name.hasSuffix(":tab") { text += "\\t" }
+        if name == "w:br" || name.hasSuffix(":br") { text += "\\n" }
+    }
+    func parser(_ parser: XMLParser, foundCharacters string: String) { if insideText { text += string } }
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        let name = qName ?? elementName
+        if name == "w:t" || name.hasSuffix(":t") { insideText = false }
+        if name == "w:p" || name.hasSuffix(":p") { text += "\\n" }
     }
 }
