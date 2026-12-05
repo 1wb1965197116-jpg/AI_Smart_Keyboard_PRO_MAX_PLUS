@@ -62,20 +62,44 @@ final class OccasionManager: ObservableObject {
             return calendar.date(byAdding: .day, value: -offset, to: last)
         }
 
+        func easterSunday() -> Date? {
+            let a = year % 19
+            let b = year / 100
+            let c = year % 100
+            let d = b / 4
+            let e = b % 4
+            let f = (b + 8) / 25
+            let g = (b - f + 1) / 3
+            let h = (19 * a + b - d - g + 15) % 30
+            let i = c / 4
+            let k = c % 4
+            let l = (32 + 2 * e + 2 * i - h - k) % 7
+            let m = (a + 11 * h + 22 * l) / 451
+            let value = h + l - 7 * m + 114
+            let month = value / 31
+            let day = (value % 31) + 1
+            return date(month: month, day: day)
+        }
+
         let holidays: [(String, Date?)] = [
             ("New Year's Day", date(month: 1, day: 1)),
             ("Martin Luther King Jr. Day", nthWeekday(month: 1, weekday: 2, occurrence: 3)),
             ("Valentine's Day", date(month: 2, day: 14)),
+            ("Easter Sunday", easterSunday()),
             ("Presidents' Day", nthWeekday(month: 2, weekday: 2, occurrence: 3)),
+            ("Mother's Day", nthWeekday(month: 5, weekday: 1, occurrence: 2)),
             ("Memorial Day", lastWeekday(month: 5, weekday: 2)),
+            ("Father's Day", nthWeekday(month: 6, weekday: 1, occurrence: 3)),
             ("Juneteenth", date(month: 6, day: 19)),
             ("Independence Day", date(month: 7, day: 4)),
             ("Labor Day", nthWeekday(month: 9, weekday: 2, occurrence: 1)),
             ("Indigenous Peoples' Day", nthWeekday(month: 10, weekday: 2, occurrence: 2)),
             ("Halloween", date(month: 10, day: 31)),
             ("Veterans Day", date(month: 11, day: 11)),
+            ("Christmas Eve", date(month: 12, day: 24)),
             ("Thanksgiving Day", nthWeekday(month: 11, weekday: 5, occurrence: 4)),
-            ("Christmas Day", date(month: 12, day: 25))
+            ("Christmas Day", date(month: 12, day: 25)),
+            ("New Year's Eve", date(month: 12, day: 31))
         ]
 
         var added = 0
