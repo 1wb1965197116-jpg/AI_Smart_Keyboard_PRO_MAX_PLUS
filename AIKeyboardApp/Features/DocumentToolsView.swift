@@ -249,7 +249,7 @@ struct DocumentToolsView: View {
                     Label("Import Word, RTF, or Text File", systemImage: "doc.badge.plus")
                 }
                 if !importedDocumentName.isEmpty {
-                    Text("Editing: \\(importedDocumentName)")
+                    Text("Editing: \(importedDocumentName)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -924,7 +924,7 @@ struct DocumentToolsView: View {
         guard !documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         do {
             let base = (importedDocumentName.isEmpty ? "Edited-Document" : importedDocumentName).replacingOccurrences(of: "/", with: "-")
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\\(base)-Edited-\\(UUID().uuidString.prefix(8)).docx")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(base)-Edited-\(UUID().uuidString.prefix(8)).docx")
             try createDOCXDocument(from: documentText, at: url)
             exportedWordDocumentURL = url
             editableDocumentStatus = "Created \(url.lastPathComponent). Review it before sharing."
@@ -1674,6 +1674,6 @@ private final class DOCXTextExtractor: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         let name = qName ?? elementName
         if name == "w:t" || name.hasSuffix(":t") { insideText = false }
-        if name == "w:p" || name.hasSuffix(":p") { text += "\\n" }
+        if name == "w:p" || name.hasSuffix(":p") { text += "\n" }
     }
 }
