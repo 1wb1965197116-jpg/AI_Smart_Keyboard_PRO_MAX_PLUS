@@ -156,3 +156,8 @@ Text AutoFill now presents each available profile/date/signature-text value in a
 ## AutoFill match reporting and safer field matching
 
 After approval, editable-text AutoFill now reports the result beside each proposed value, including the number of matching occurrences filled or a clear message when no matching blank field or explicit token was found. It counts actual replacements rather than counting approved suggestions. Label matching is anchored to a complete line and only fills blank placeholders; it does not overwrite an existing answer or fill a merely similar phrase elsewhere in the document. Explicit tokens such as `{{EMAIL}}` and `{{TODAY}}` remain supported. Review the completed draft and each reported result before sharing or submitting; this is still best-effort text matching, not legal or form-validation advice.
+
+
+## AutoFill match preview
+
+Before approval, each available AutoFill value now shows a possible-match count based on explicit template tokens and supported blank labeled lines in the current editable document. This is a preview only; the final per-field result shown after applying is the actual replacement count. A zero preview means no supported match was detected, so users can leave that field unapproved rather than insert a value elsewhere. Matching remains best-effort and should always be reviewed.
