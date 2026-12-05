@@ -204,3 +204,9 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 ### Share Saved History PDFs
 - Each available saved PDF in Document History has a Share action using the iPhone share sheet.
 - Sharing uses the saved file directly; it does not delete or overwrite the archived copy.
+
+
+### Rename Saved History Documents
+- Each Document History entry has a More Actions menu with Rename and Share PDF.
+- Rename updates the saved title in the on-device history index without changing the PDF file contents.
+- Renaming the currently open history PDF also updates its displayed document name.
