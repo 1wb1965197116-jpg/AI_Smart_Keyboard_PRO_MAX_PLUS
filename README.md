@@ -6,7 +6,7 @@ Native iPhone companion app and custom keyboard extension.
 
 - `AIKeyboardApp/` — SwiftUI companion app and tab navigation.
 - `AIKeyboardApp/Calendar/` — Apple Calendar connection, EventKit permission handling, event reading, and event creation.
-- `AIKeyboardApp/Features/` — feature hub, birthday/holiday occasions, sports game reminders, and local notifications.
+- `AIKeyboardApp/Features/` — feature hub, birthday/holiday occasions, sports game reminders, sports message reply assistant, and local notifications.
 - `AIKeyboardExtension/` — custom UIKit keyboard extension for local text entry.
 - `project.yml` — XcodeGen project definition for the app and embedded keyboard extension.
 
@@ -44,6 +44,10 @@ The AI Studio includes a Sports Game & Update Reminders screen. Users can save a
 The sports reminder flow now includes a game message-card composer. Users can select which team to recognize, choose a tone (good game, congratulations, friendly rivalry, fan hype, or respectful), add a score/result and personal note, preview the card wording, and share it through the iOS share sheet. The recipient selection and send action remain user-controlled. This current composer uses on-device templates; it is not yet connected to an AI model and does not generate a standalone image file.
 
 Automatic score tracking is a separate integration still required: connect a licensed sports scores/schedules data provider through a secure backend, associate saved teams with provider IDs, refresh live/final scores, and trigger notifications when a tracked game changes status or ends. Do not put provider API keys in the iOS app or GitHub repository.
+
+## Sports message reply assistant
+
+The AI Studio also includes a Sports Message Reply Assistant. Paste a sports-related incoming message, review the locally detected sports keywords, choose a reply tone (friendly, excited, respectful, playful rivalry, or short and casual), and share one of the suggested replies through the iOS share sheet. This first version uses on-device keyword detection and templates; it is not connected to an AI model and does not read the Messages inbox or send replies automatically. The user must provide the message text and approve sharing.
 
 ## Build requirements
 
