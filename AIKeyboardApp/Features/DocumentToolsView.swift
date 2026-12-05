@@ -774,7 +774,6 @@ private struct SignatureImageView: View {
 
 private struct CameraDocumentPicker: UIViewControllerRepresentable {
     let onImageCaptured: (UIImage) -> Void
-    @Environment(\\.dismiss) private var dismiss
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -800,13 +799,16 @@ private struct CameraDocumentPicker: UIViewControllerRepresentable {
 
         func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
             if let image = info[.originalImage] as? UIImage {
-                parent.onImageCaptured(image)
+                picker.dismiss(animated: true) {
+                    self.parent.onImageCaptured(image)
+                }
+            } else {
+                picker.dismiss(animated: true)
             }
-            parent.dismiss.wrappedValue.dismiss()
         }
 
         func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            parent.dismiss.wrappedValue.dismiss()
+            picker.dismiss(animated: true)
         }
     }
 }
