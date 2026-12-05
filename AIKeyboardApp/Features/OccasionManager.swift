@@ -40,6 +40,89 @@ final class OccasionManager: ObservableObject {
         scheduleNotifications(for: item)
     }
 
+    func importContactBirthdays() async throws -> Int {
+        let contactStore = CNContactStore()
+        let authorized: Bool
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized:
+            authorized = true
+        case .notDetermined:
+            authorized = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
+                contactStore.requestAccess(for: .contacts) { granted, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume(returning: granted)
+                    }
+                }
+            }
+        case .limited:
+            authorized = true
+        case .denied, .restricted:
+            authorized = false
+        @unknown default:
+            authorized = false
+        }
+
+        guard authorized else {
+            throw NSError(
+                domain: "OccasionManager",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Contacts access was not allowed. You can enable it in iPhone Settings."]
+            )
+        }
+
+        let keys: [CNKeyDescriptor] = [
+            CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactFamilyNameKey as CNKeyDescriptor,
+            CNContactBirthdayKey as CNKeyDescriptor,
+            CNContactIdentifierKey as CNKeyDescriptor
+        ]
+        let request = CNContactFetchRequest(keysToFetch: keys)
+        var imported = 0
+        var updatedItems = occasions
+        let existingIdentifiers = Set(updatedItems.compactMap(\.sourceIdentifier))
+
+        try contactStore.enumerateContacts(with: request) { contact, _ in
+            guard let birthday = contact.birthday,
+                  let month = birthday.month,
+                  let day = birthday.day,
+                  !contact.identifier.isEmpty,
+                  !existingIdentifiers.contains(contact.identifier) else { return }
+
+            var components = DateComponents()
+            components.calendar = Calendar.current
+            components.year = 2000
+            components.month = month
+            components.day = day
+            guard let birthdayDate = Calendar.current.date(from: components) else { return }
+
+            let fullName = [contact.givenName, contact.familyName]
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            let displayName = fullName.isEmpty ? "Contact birthday" : fullName
+            updatedItems.append(
+                OccasionItem(
+                    title: displayName,
+                    date: birthdayDate,
+                    category: "Birthday",
+                    sourceIdentifier: contact.identifier
+                )
+            )
+            imported += 1
+        }
+
+        occasions = updatedItems
+        save()
+        for item in updatedItems where item.sourceIdentifier != nil {
+            if let identifier = item.sourceIdentifier,
+               !existingIdentifiers.contains(identifier) {
+                scheduleNotifications(for: item)
+            }
+        }
+        return imported
+    }
+
     func delete(_ item: OccasionItem) {
         occasions.removeAll { $0.id == item.id }
         save()
