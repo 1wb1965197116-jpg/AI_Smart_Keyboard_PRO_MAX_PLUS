@@ -2,7 +2,6 @@ import SwiftUI
 
 struct FeatureHubView: View {
     private let features: [(String, String, String)] = [
-        ("Smart Replies", "Create suggested replies to incoming messages.", "bubble.left.and.bubble.right"),
         ("Translation", "Translate text between supported languages.", "character.bubble"),
         ("Calligraphy Studio", "Create decorative lettering, invitations, and greeting-card designs.", "signature"),
         ("Handwriting & Signature Studio", "Explore handwriting styles and signature concepts.", "pencil.tip"),
