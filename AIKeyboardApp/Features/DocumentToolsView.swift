@@ -502,7 +502,7 @@ struct DocumentToolsView: View {
         pdfStatus = "Preparing your camera scan for on-device AutoFill…"
 
         let maximumSize = CGSize(width: 1800, height: 2400)
-        let scale = min(maximumSize.width / image.size.width, maximumSize.height / image.size.height, 1)
+        let scale = min(min(maximumSize.width / max(image.size.width, 1), maximumSize.height / max(image.size.height, 1)), 1)
         let outputSize = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
         let normalizedImage = UIGraphicsImageRenderer(size: outputSize).image { _ in
             image.draw(in: CGRect(origin: .zero, size: outputSize))
