@@ -243,7 +243,9 @@ struct DocumentToolsView: View {
                     }
                     savedSignature = value
                     savedSignatureFont = signatureFont
-                    statusMessage = "Typed signature saved."
+                    UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                        .set(value, forKey: "keyboardSavedSignature")
+                    statusMessage = "Typed signature saved and shared with the iPhone keyboard."
                 } label: {
                     Label("Save Typed Signature", systemImage: "checkmark.circle")
                 }
@@ -252,6 +254,14 @@ struct DocumentToolsView: View {
                     statusMessage = "Signature copied. Paste it into a document or message."
                 } label: {
                     Label("Copy Saved Signature", systemImage: "doc.on.doc")
+                }
+                .disabled(savedSignature.isEmpty)
+                Button("Remove Saved Signature", role: .destructive) {
+                    savedSignature = ""
+                    signatureInput = ""
+                    UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                        .removeObject(forKey: "keyboardSavedSignature")
+                    statusMessage = "Saved signature removed from the app and keyboard."
                 }
                 .disabled(savedSignature.isEmpty)
             }
@@ -331,6 +341,10 @@ struct DocumentToolsView: View {
         }
         signatureInput = savedSignature
         signatureFont = savedSignatureFont
+        if !savedSignature.isEmpty {
+            UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                .set(savedSignature, forKey: "keyboardSavedSignature")
+        }
         if let data = savedDrawingJSON.data(using: .utf8),
            let decoded = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
             strokes = decoded
