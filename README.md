@@ -26,7 +26,7 @@ On iOS 17 and later, the app uses EventKit's full-access and write-only permissi
 
 ## Birthdays and holidays
 
-The Birthday & Holiday Manager stores birthdays, holidays, anniversaries, graduations, reunions, and custom occasions locally. It can schedule annual reminders one week before, one day before, and on the day at 9:00 AM. Users can optionally import birthdays from iPhone Contacts after granting Contacts permission. Imported names and birthday month/day are stored locally; contacts are not uploaded to the AI backend. The user can also add holidays and other occasions manually.
+The Birthday & Holiday Manager stores birthdays, holidays, anniversaries, graduations, reunions, and custom occasions locally. It can add common U.S. holidays for the current year with one tap. It can schedule annual reminders one week before, one day before, and on the day at 9:00 AM. Users can optionally import birthdays from iPhone Contacts after granting Contacts permission. Imported names and birthday month/day are stored locally; contacts are not uploaded to the AI backend. The user can also add a built-in set of common U.S. federal and popular holidays for the current year, or add other holidays and occasions manually. Saved occasions include an AI greeting composer that creates three options in a selected tone and relationship style for the user to review and share.
 
 ## Sports game reminders and cards
 
@@ -64,6 +64,7 @@ Endpoints:
 - `GET /health` — reports service health, model name, and whether an API key is configured; it never returns the key.
 - `POST /api/sports/replies` — returns sports reply suggestions.
 - `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.\n- `POST /api/writing/assist` — writes, rewrites, proofreads, or summarizes text.\n- `POST /api/messages/replies` — returns three general-purpose message reply suggestions.
+- `POST /api/occasions/greetings` — creates three birthday, holiday, and special-occasion greeting options.
 
 The iPhone app uses the HTTPS backend URL. The OpenAI key must remain in Render's private environment variables as `OPENAI_API_KEY`; never place it in Swift source, the app, or GitHub. The backend uses `OPENAI_MODEL` if set, otherwise its configured default.
 
