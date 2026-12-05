@@ -25,6 +25,18 @@ struct FlirtMessageResponse: Decodable {
     let model: String?
 }
 
+struct WritingAssistRequest: Encodable {
+    let text: String
+    let task: String
+    let tone: String
+}
+
+struct WritingAssistResponse: Decodable {
+    let result: String?
+    let error: String?
+    let model: String?
+}
+
 enum AIBackendError: LocalizedError {
     case invalidBaseURL
     case invalidResponse
@@ -85,6 +97,23 @@ enum AIBackendClient {
             throw AIBackendError.serverMessage(response.error ?? AIBackendError.emptyReplies.localizedDescription)
         }
         return messages
+    }
+
+    static func assistWriting(
+        text: String,
+        task: String,
+        tone: String,
+        baseURL: String
+    ) async throws -> String {
+        let response: WritingAssistResponse = try await post(
+            path: "/api/writing/assist",
+            body: WritingAssistRequest(text: text, task: task, tone: tone),
+            baseURL: baseURL
+        )
+        guard let result = response.result, !result.isEmpty else {
+            throw AIBackendError.serverMessage(response.error ?? "The AI returned no writing.")
+        }
+        return result
     }
 
     private static func post<Body: Encodable, Response: Decodable>(
