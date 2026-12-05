@@ -165,3 +165,7 @@ Before approval, each available AutoFill value now shows a possible-match count 
 ## Expanded common-form recognition
 
 Editable-text AutoFill can now propose separate first/given-name and last/family-name values derived from the saved full name. The first and final name components are used; a last-name proposal is omitted when the saved name contains only one component. Common label aliases now include daytime/primary phone, apartment or unit number, address line 2, municipality, postcode, workplace, and position held. The scanned-PDF OCR label matcher recognizes the corresponding common variants where possible. Current-date filling is limited to date/application/signature-date labels and does not treat date of birth as today's date. Review and approve each value, and verify the result on the actual form before signing or submitting.
+
+## Expanded PDF field-name aliases
+
+PDF interactive-field AutoFill now recognizes additional normalized field identifiers for email ID, telephone/TEL, mobile and cell numbers, daytime and primary phone, contact number, home address, Address 1/2, apartment/unit/suite numbers, municipality, state or province, postcode, company/business name, workplace, and position held. These aliases are matched against PDF field identifiers after punctuation and spacing are normalized. Values are still populated only when a recognized field name has a saved profile value; checkbox and radio controls remain untouched. Date-of-birth fields are not mapped to the current date.
