@@ -78,6 +78,7 @@ private struct AutofillReviewItem: Identifiable {
     let title: String
     let value: String
     let matchType: String
+    var isApproved: Bool = true
 }
 
 private struct SavedDocumentRecord: Codable, Identifiable {
@@ -496,9 +497,9 @@ struct DocumentToolsView: View {
             }
 
             if !autofillReviewItems.isEmpty {
-                Section("Matched fields to review") {
-                    ForEach(autofillReviewItems) { item in
-                        VStack(alignment: .leading, spacing: 4) {
+                Section("Approve AutoFill fields") {
+                    ForEach($autofillReviewItems) { $item in
+                        VStack(alignment: .leading, spacing: 5) {
                             HStack {
                                 Text(item.title).font(.subheadline.weight(.semibold))
                                 Spacer()
@@ -509,10 +510,18 @@ struct DocumentToolsView: View {
                             Text(item.value)
                                 .font(.body)
                                 .textSelection(.enabled)
+                            Toggle("Approve this field", isOn: $item.isApproved)
+                                .font(.subheadline)
                         }
                         .padding(.vertical, 3)
                     }
-                    Text("These values came directly from My Details or the current date. Confirm that each value belongs in this document. The editable completed document below is the final review copy.")
+                    Button {
+                        applyApprovedAutofillFields()
+                    } label: {
+                        Label("Apply Approved Fields", systemImage: "checkmark.circle.fill")
+                    }
+                    .disabled(!autofillReviewItems.contains(where: \\.isApproved))
+                    Text("Turn off any field you do not want inserted. Only approved fields are applied to the document draft. Values are suggestions from My Details or the current date; verify every result.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -1035,81 +1044,68 @@ struct DocumentToolsView: View {
 
     private func fillDocument() {
         if hasProfileData { saveProfile() }
-        var output = documentText
-        let values: [(String, String)] = [
-            ("FULL_NAME", profile.fullName),
-            ("PREFERRED_NAME", profile.preferredName),
-            ("EMAIL", profile.email),
-            ("PHONE", profile.phone),
-            ("ADDRESS_LINE_1", profile.addressLine1),
-            ("ADDRESS_LINE_2", profile.addressLine2),
-            ("CITY", profile.city),
-            ("STATE", profile.state),
-            ("POSTAL_CODE", profile.postalCode),
-            ("COMPANY", profile.company),
-            ("JOB_TITLE", profile.jobTitle),
-            ("WEBSITE", profile.website),
-            ("DATE", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
-            ("TODAY", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
-            ("SIGNATURE", savedSignature)
+        let today = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
+        let proposals: [(String, String, String)] = [
+            ("FULL_NAME", "Full legal name", profile.fullName, "Saved profile"),
+            ("PREFERRED_NAME", "Preferred name", profile.preferredName, "Saved profile"),
+            ("EMAIL", "Email", profile.email, "Saved profile"),
+            ("PHONE", "Phone", profile.phone, "Saved profile"),
+            ("ADDRESS_LINE_1", "Street address", profile.addressLine1, "Saved profile"),
+            ("ADDRESS_LINE_2", "Apartment / unit", profile.addressLine2, "Saved profile"),
+            ("CITY", "City", profile.city, "Saved profile"),
+            ("STATE", "State", profile.state, "Saved profile"),
+            ("POSTAL_CODE", "ZIP / postal code", profile.postalCode, "Saved profile"),
+            ("COMPANY", "Company", profile.company, "Saved profile"),
+            ("JOB_TITLE", "Job title", profile.jobTitle, "Saved profile"),
+            ("WEBSITE", "Website", profile.website, "Saved profile"),
+            ("DATE", "Date", today, "Current date"),
+            ("SIGNATURE", "Signature text", savedSignature, "Saved signature")
         ]
-
-        for (key, value) in values where !value.isEmpty {
-            output = output.replacingOccurrences(of: "{{\(key)}}", with: value)
+        autofillReviewItems = proposals.compactMap { key, title, value, source in
+            guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return AutofillReviewItem(id: key, title: title, value: value, matchType: source, isApproved: true)
         }
+        completedDocument = ""
+        statusMessage = "Review each proposed value, turn off anything you do not approve, then tap Apply Approved Fields."
+    }
 
-        let labels: [(String, String)] = [
-            ("full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name", profile.fullName),
-            ("preferred\\s+name", profile.preferredName),
-            ("email(?:\\s+address)?", profile.email),
-            ("phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number", profile.phone),
-            ("street\\s+address|mailing\\s+address|home\\s+address|address", profile.addressLine1),
-            ("apartment|unit|suite", profile.addressLine2),
-            ("city|town", profile.city),
-            ("state|province", profile.state),
-            ("zip(?:\\s+code)?|postal\\s+code", profile.postalCode),
-            ("company|business|employer|organization", profile.company),
-            ("job\\s+title|position|occupation", profile.jobTitle),
-            ("website|web\\s+site", profile.website),
-            ("date|date\\s+signed|application\\s+date", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
-            ("applicant\\s+signature|signer\\s+signature|signature", savedSignature)
+    private func applyApprovedAutofillFields() {
+        var output = documentText
+        let approved = autofillReviewItems.filter(\\.isApproved)
+        let labelPatterns: [String: String] = [
+            "FULL_NAME": "full\\\\s+legal\\\\s+name|full\\\\s+name|applicant\\\\s+name|name",
+            "PREFERRED_NAME": "preferred\\\\s+name",
+            "EMAIL": "email(?:\\\\s+address)?",
+            "PHONE": "phone(?:\\\\s+number)?|telephone|mobile(?:\\\\s+phone)?|cell(?:\\\\s+phone)?|contact\\\\s+number",
+            "ADDRESS_LINE_1": "street\\\\s+address|mailing\\\\s+address|home\\\\s+address|address",
+            "ADDRESS_LINE_2": "apartment|unit|suite",
+            "CITY": "city|town",
+            "STATE": "state|province",
+            "POSTAL_CODE": "zip(?:\\\\s+code)?|postal\\\\s+code",
+            "COMPANY": "company|business|employer|organization",
+            "JOB_TITLE": "job\\\\s+title|position|occupation",
+            "WEBSITE": "website|web\\\\s+site",
+            "DATE": "date|date\\\\s+signed|application\\\\s+date",
+            "SIGNATURE": "applicant\\\\s+signature|signer\\\\s+signature|signature"
         ]
-
-        for (label, value) in labels where !value.isEmpty {
-            let pattern = "(?im)^([ \\t]*(?:\(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
+        for item in approved {
+            output = output.replacingOccurrences(of: "{{\\(item.id)}}", with: item.value)
+            if item.id == "DATE" {
+                output = output.replacingOccurrences(of: "{{TODAY}}", with: item.value)
+            }
+            guard let label = labelPatterns[item.id] else { continue }
+            let pattern = "(?im)^([ \\t]*(?:\\(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let range = NSRange(output.startIndex..<output.endIndex, in: output)
                 output = regex.stringByReplacingMatches(
                     in: output,
                     range: range,
-                    withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: value))"
+                    withTemplate: "$1\\(NSRegularExpression.escapedTemplate(for: item.value))"
                 )
             }
         }
-
-        let reviewValues: [(String, String, String)] = [
-            ("Full legal name", profile.fullName, "Saved profile match"),
-            ("Preferred name", profile.preferredName, "Saved profile match"),
-            ("Email", profile.email, "Saved profile match"),
-            ("Phone", profile.phone, "Saved profile match"),
-            ("Street address", profile.addressLine1, "Saved profile match"),
-            ("Apartment / unit", profile.addressLine2, "Saved profile match"),
-            ("City", profile.city, "Saved profile match"),
-            ("State", profile.state, "Saved profile match"),
-            ("ZIP / postal code", profile.postalCode, "Saved profile match"),
-            ("Company", profile.company, "Saved profile match"),
-            ("Job title", profile.jobTitle, "Saved profile match"),
-            ("Website", profile.website, "Saved profile match"),
-            ("Date", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none), "Current date"),
-            ("Signature text", savedSignature, "Saved signature")
-        ]
-        autofillReviewItems = reviewValues.compactMap { title, value, matchType in
-            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? nil
-                : AutofillReviewItem(id: title, title: title, value: value, matchType: matchType)
-        }
         completedDocument = output
-        statusMessage = "AutoFill prepared a draft with (autofillReviewItems.count) available profile values. Review the matched fields and completed text before using or signing it."
+        statusMessage = "Applied \\(approved.count) approved field(s). Review the completed text before sharing, signing, or submitting."
     }
 
     private func createPDFAndAutofill(from images: [UIImage]) {
