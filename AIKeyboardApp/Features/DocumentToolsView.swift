@@ -860,8 +860,12 @@ struct DocumentToolsView: View {
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
+            guard let cgImage = image.cgImage else {
+                editableDocumentStatus = "Page \(index + 1) could not be converted for text recognition."
+                return
+            }
             do {
-                try VNImageRequestHandler(uiImage: image, options: [:]).perform([request])
+                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
                 let observations = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
                 let lines = observations.compactMap { $0.topCandidates(1).first?.string }
                 let pageText = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
