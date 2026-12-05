@@ -146,7 +146,7 @@ final class OccasionManager: ObservableObject {
 
             var components = DateComponents()
             components.calendar = Calendar.current
-            components.year = 2000
+            components.year = Calendar.current.component(.year, from: Date())
             components.month = month
             components.day = day
             guard let birthdayDate = Calendar.current.date(from: components) else { return }
