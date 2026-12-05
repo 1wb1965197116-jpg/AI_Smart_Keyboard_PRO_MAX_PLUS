@@ -767,15 +767,31 @@ struct DocumentToolsView: View {
                 }
                 return $0.boundingBox.minX < $1.boundingBox.minX
             }
-            for observation in observations {
+            for observationIndex in observations.indices {
+                let observation = observations[observationIndex]
                 guard let candidate = observation.topCandidates(1).first else { continue }
                 guard let key = ocrFieldKey(in: candidate.string),
                       let value = values[key], !value.isEmpty else { continue }
-                let box = observation.boundingBox
-                let pageX = pageBounds.minX + box.minX * pageBounds.width
-                let pageY = pageBounds.minY + box.minY * pageBounds.height
-                let textHeight = max(box.height * pageBounds.height * 1.25, 12)
-                let labelWidth = box.width * pageBounds.width
+
+                // Some forms put the blank writing line beneath its label instead of beside it.
+                // Only move the overlay down when OCR clearly recognizes a blank marker below.
+                var targetBox = observation.boundingBox
+                if observationIndex + 1 < observations.count {
+                    let nextObservation = observations[observationIndex + 1]
+                    if let nextCandidate = nextObservation.topCandidates(1).first,
+                       isOCRBlankMarker(nextCandidate.string) {
+                        let verticalGap = observation.boundingBox.minY - nextObservation.boundingBox.maxY
+                        let similarLeftEdge = abs(observation.boundingBox.minX - nextObservation.boundingBox.minX) < 0.10
+                        if verticalGap >= 0 && verticalGap < 0.075 && similarLeftEdge {
+                            targetBox = nextObservation.boundingBox
+                        }
+                    }
+                }
+
+                let pageX = pageBounds.minX + targetBox.minX * pageBounds.width
+                let pageY = pageBounds.minY + targetBox.minY * pageBounds.height
+                let textHeight = max(targetBox.height * pageBounds.height * 1.25, 12)
+                let labelWidth = targetBox.width * pageBounds.width
                 let remainingWidth = pageBounds.maxX - (pageX + labelWidth) - 8
                 let width = min(max(remainingWidth, pageBounds.width * 0.22), pageBounds.width * 0.58)
                 let preferredX = pageX + labelWidth + 6
@@ -796,6 +812,14 @@ struct DocumentToolsView: View {
         return inserted
     }
 
+    private func isOCRBlankMarker(_ text: String) -> Bool {
+        let compact = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !compact.isEmpty else { return false }
+        let allowed = CharacterSet(charactersIn: "_.-–—•· ")
+        return compact.unicodeScalars.allSatisfy { allowed.contains($0) } &&
+            compact.filter { $0 == "_" || $0 == "." || $0 == "•" || $0 == "·" }.count >= 2
+    }
+
     private func ocrFieldKey(in text: String) -> String? {
         let value = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns: [(String, String)] = [
@@ -811,7 +835,7 @@ struct DocumentToolsView: View {
             ("company", "^\\s*(company|business|employer|organization)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("jobtitle", "^\\s*(job\\s+title|position)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("website", "^\\s*(website|web\\s+site)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
-            ("date", "^\\\\s*(date|date signed|today.s date|application date)\\\\s*(:|-|\\\\.)?\\\\s*(_{2,}|\\\\.{3,})?\\\\s*$"),
+            ("date", "^\\s*(date|date signed|today.?s date|application date|current date)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("signature", "^\\s*(applicant\\s+signature|signer\\s+signature|signature)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$")
         ]
         return patterns.first(where: { value.range(of: $0.1, options: .regularExpression) != nil })?.0
