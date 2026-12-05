@@ -113,7 +113,6 @@ final class OccasionManager: ObservableObject {
             if !exists {
                 let item = OccasionItem(title: name, date: holidayDate, category: "Holiday")
                 occasions.append(item)
-                scheduleNotifications(for: item)
                 added += 1
             }
         }
