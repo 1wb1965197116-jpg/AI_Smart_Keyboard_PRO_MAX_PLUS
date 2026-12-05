@@ -358,7 +358,7 @@ struct DocumentToolsView: View {
                                         Image(systemName: "square.and.arrow.up")
                                     }
                                     .buttonStyle(.bordered)
-                                    .accessibilityLabel("Share \\(item.title)")
+                                    .accessibilityLabel("Share \(item.title)")
                                 }
                             }
                             .swipeActions {
