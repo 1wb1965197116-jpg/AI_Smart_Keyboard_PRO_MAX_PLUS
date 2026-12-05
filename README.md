@@ -169,3 +169,7 @@ Editable-text AutoFill can now propose separate first/given-name and last/family
 ## Expanded PDF field-name aliases
 
 PDF interactive-field AutoFill now recognizes additional normalized field identifiers for email ID, telephone/TEL, mobile and cell numbers, daytime and primary phone, contact number, home address, Address 1/2, apartment/unit/suite numbers, municipality, state or province, postcode, company/business name, workplace, and position held. These aliases are matched against PDF field identifiers after punctuation and spacing are normalized. Values are still populated only when a recognized field name has a saved profile value; checkbox and radio controls remain untouched. Date-of-birth fields are not mapped to the current date.
+
+## Preserve existing PDF answers
+
+Interactive PDF AutoFill now checks a recognized text field before inserting a saved profile value. If the field already contains text, that answer is preserved and counted in the review status rather than overwritten. Checkbox and radio fields also remain unchanged for the user to complete. AutoFill is intended to populate blank fields only; review the completed PDF before signing or submitting.
