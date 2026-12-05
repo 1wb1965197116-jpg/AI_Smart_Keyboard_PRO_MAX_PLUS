@@ -58,6 +58,14 @@ struct HomeView: View {
                     }
                     .buttonStyle(.bordered)
 
+                    NavigationLink {
+                        DocumentToolsView()
+                    } label: {
+                        Label("Documents & Signatures", systemImage: "signature")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
                     VStack(alignment: .leading, spacing: 10) {
                         Label("Included in this foundation", systemImage: "checkmark.circle.fill")
                             .font(.headline)
