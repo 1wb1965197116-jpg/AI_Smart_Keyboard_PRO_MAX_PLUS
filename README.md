@@ -216,3 +216,9 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 - The Document History More Actions menu can create a separate copy of a saved PDF on this iPhone.
 - The copy receives its own history entry and can be renamed, opened, shared, or deleted independently.
 - The original archived PDF remains unchanged.
+
+
+### Confirm Before Deleting Saved PDFs
+- Swiping Delete on a Document History entry now opens a confirmation prompt before removing anything.
+- The prompt explains that both the local PDF file and its history entry will be removed from this iPhone and that the action cannot be undone.
+- Cancel leaves the saved PDF and history entry unchanged.
