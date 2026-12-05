@@ -1021,8 +1021,23 @@ private struct PDFSignaturePlacementView: UIViewRepresentable {
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
         view.document = PDFDocument(url: url)
-        let recognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
-        view.addGestureRecognizer(recognizer)
+
+        let tap = UITapGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handleTap(_:))
+        )
+        tap.delegate = context.coordinator
+        view.addGestureRecognizer(tap)
+
+        let pan = UIPanGestureRecognizer(
+            target: context.coordinator,
+            action: #selector(Coordinator.handlePan(_:))
+        )
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        view.addGestureRecognizer(pan)
+
         context.coordinator.pdfView = view
         return view
     }
@@ -1034,7 +1049,7 @@ private struct PDFSignaturePlacementView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         weak var pdfView: PDFView?
         var onTap: (Int, CGPoint) -> Void
 
@@ -1042,14 +1057,33 @@ private struct PDFSignaturePlacementView: UIViewRepresentable {
             self.onTap = onTap
         }
 
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            // Keep PDF scrolling and page navigation available while selecting a position.
+            true
+        }
+
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard recognizer.state == .ended else { return }
+            updateSignaturePosition(at: recognizer.location(in: pdfView))
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard recognizer.state == .ended, let pdfView else { return }
+            updateSignaturePosition(at: recognizer.location(in: pdfView))
+        }
+
+        private func updateSignaturePosition(at location: CGPoint) {
             guard let pdfView,
-                  let document = pdfView.document else { return }
-            let location = recognizer.location(in: pdfView)
-            guard let page = pdfView.page(for: location, nearest: false) else { return }
+                  let document = pdfView.document,
+                  let page = pdfView.page(for: location, nearest: false) else { return }
+
             let pagePoint = pdfView.convert(location, to: page)
             let bounds = page.bounds(for: .mediaBox)
             guard bounds.width > 0, bounds.height > 0 else { return }
+
             let normalized = CGPoint(
                 x: min(max((pagePoint.x - bounds.minX) / bounds.width, 0), 1),
                 y: min(max((bounds.maxY - pagePoint.y) / bounds.height, 0), 1)
