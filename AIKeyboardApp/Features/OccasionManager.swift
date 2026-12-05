@@ -187,6 +187,11 @@ final class OccasionManager: ObservableObject {
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             notificationStatus = granted ? "Notifications allowed" : "Notifications not allowed"
+            if granted {
+                for item in occasions {
+                    scheduleNotifications(for: item)
+                }
+            }
         } catch {
             notificationStatus = "Notification permission error: \(error.localizedDescription)"
         }
