@@ -77,6 +77,7 @@ struct DocumentToolsView: View {
     @State private var signatureInput = ""
     @State private var signatureFont = "SnellRoundhand"
     @State private var statusMessage: String?
+    @State private var exportedSignatureImage: Image?
 
     private let signatureFonts = [
         ("SnellRoundhand", "Handwritten"),
@@ -284,6 +285,11 @@ struct DocumentToolsView: View {
                     Label("Save Drawing to Photos", systemImage: "square.and.arrow.down")
                 }
                 .disabled(strokes.isEmpty && activeStroke.isEmpty)
+                if let exportedSignatureImage {
+                    ShareLink(item: exportedSignatureImage, preview: SharePreview("Handwritten signature")) {
+                        Label("Share Signature Image", systemImage: "square.and.arrow.up")
+                    }
+                }
                 Text("The drawn signature is exported as an image to Photos so you can insert it into compatible PDF, Word, and signing apps. Review the image before using it on a legal or financial document.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -420,6 +426,7 @@ struct DocumentToolsView: View {
             statusMessage = "Could not create the signature image."
             return
         }
+        exportedSignatureImage = Image(uiImage: image)
         UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
         if let data = try? JSONEncoder().encode(allStrokes),
            let value = String(data: data, encoding: .utf8) {
