@@ -5,6 +5,8 @@ struct BirthdayHolidayView: View {
     @State private var title = ""
     @State private var date = Date()
     @State private var category = "Birthday"
+    @State private var contactImportStatus: String?
+    @State private var isImportingContacts = false
 
     private let categories = ["Birthday", "Anniversary", "Holiday", "Graduation", "Reunion", "Custom occasion"]
 
