@@ -1017,7 +1017,10 @@ struct DocumentToolsView: View {
             ("POSTAL_CODE", profile.postalCode),
             ("COMPANY", profile.company),
             ("JOB_TITLE", profile.jobTitle),
-            ("WEBSITE", profile.website)
+            ("WEBSITE", profile.website),
+            ("DATE", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
+            ("TODAY", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
+            ("SIGNATURE", savedSignature)
         ]
 
         for (key, value) in values where !value.isEmpty {
@@ -1028,15 +1031,17 @@ struct DocumentToolsView: View {
             ("full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name", profile.fullName),
             ("preferred\\s+name", profile.preferredName),
             ("email(?:\\s+address)?", profile.email),
-            ("phone(?:\\s+number)?|telephone", profile.phone),
-            ("street\\s+address|mailing\\s+address|address", profile.addressLine1),
+            ("phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number", profile.phone),
+            ("street\\s+address|mailing\\s+address|home\\s+address|address", profile.addressLine1),
             ("apartment|unit|suite", profile.addressLine2),
             ("city|town", profile.city),
-            ("state", profile.state),
+            ("state|province", profile.state),
             ("zip(?:\\s+code)?|postal\\s+code", profile.postalCode),
             ("company|business|employer|organization", profile.company),
-            ("job\\s+title|position", profile.jobTitle),
-            ("website|web\\s+site", profile.website)
+            ("job\\s+title|position|occupation", profile.jobTitle),
+            ("website|web\\s+site", profile.website),
+            ("date|date\\s+signed|application\\s+date", DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)),
+            ("applicant\\s+signature|signer\\s+signature|signature", savedSignature)
         ]
 
         for (label, value) in labels where !value.isEmpty {
