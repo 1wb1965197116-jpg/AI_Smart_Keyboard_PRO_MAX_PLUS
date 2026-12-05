@@ -67,6 +67,23 @@ Supported tones: `Natural`, `Friendly`, `Warm`, `Professional`, `Casual`, `Funny
 
 Context and goal are short user-selected descriptions. The endpoint returns three concise reply suggestions and does not send messages.
 
+### Birthday, holiday, and occasion greetings
+
+`POST /api/occasions/greetings`
+
+Request:
+```json
+{
+  "occasion": "Alex",
+  "category": "Birthday",
+  "recipient": "Alex",
+  "tone": "Heartfelt",
+  "relationship": "Friend"
+}
+```
+
+The endpoint returns three concise greeting options. Supported tones: `Heartfelt`, `Warm`, `Funny`, `Simple`, `Religious`, `Formal`, `Playful`, and `Romantic`. Supported relationships: `Family`, `Friend`, `Partner`, `Coworker`, `Neighbor`, `Customer`, and `General`. It does not send messages.
+
 ### General AI writing
 
 `POST /api/writing/assist`
