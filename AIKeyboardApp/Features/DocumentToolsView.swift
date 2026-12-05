@@ -1114,7 +1114,7 @@ struct DocumentToolsView: View {
             "SIGNATURE": "applicant\\s+signature|signer\\s+signature|signature"
         ]
         guard let label = labels[item.id] else { return count }
-        let pattern = #"(?im)^([ \\t]*(?:\\#(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"#
+        let pattern = #"(?im)^([ \t]*(?:\#(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"#
         if let regex = try? NSRegularExpression(pattern: pattern) {
             let range = NSRange(text.startIndex..<text.endIndex, in: text)
             count += regex.numberOfMatches(in: text, range: range)
