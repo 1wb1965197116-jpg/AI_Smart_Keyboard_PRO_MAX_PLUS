@@ -849,6 +849,31 @@ struct DocumentToolsView: View {
         documentHistoryJSON = value
     }
 
+    private func archiveOriginalPDFIfNeeded(at sourceURL: URL) -> Bool {
+        let sourcePath = sourceURL.standardizedFileURL.path
+        let historyPath = historyDirectory.standardizedFileURL.path
+        if sourcePath.hasPrefix(historyPath + "/") { return true }
+
+        do {
+            try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true, attributes: nil)
+            let originalTitle = sourceURL.deletingPathExtension().lastPathComponent + " - Original"
+            let id = UUID().uuidString
+            let fileName = "\(id).pdf"
+            let destination = historyDirectory.appendingPathComponent(fileName)
+            try FileManager.default.copyItem(at: sourceURL, to: destination)
+            documentHistory.insert(SavedDocumentRecord(id: id, title: originalTitle, fileName: fileName, modifiedAt: Date()), at: 0)
+            let expired = documentHistory.dropFirst(100)
+            for oldRecord in expired {
+                try? FileManager.default.removeItem(at: historyDirectory.appendingPathComponent(oldRecord.fileName))
+            }
+            documentHistory = Array(documentHistory.prefix(100))
+            persistDocumentHistory()
+            return true
+        } catch {
+            return false
+        }
+    }
+
     private func archivePDF(at sourceURL: URL, title proposedTitle: String? = nil) {
         do {
             try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true, attributes: nil)
@@ -1258,6 +1283,7 @@ struct DocumentToolsView: View {
             pdfStatus = "This PDF could not be opened. Try another PDF file."
             return
         }
+        let originalArchived = archiveOriginalPDFIfNeeded(at: sourceURL)
 
         let todayFormatter = DateFormatter()
         todayFormatter.dateStyle = .short
@@ -1340,7 +1366,8 @@ struct DocumentToolsView: View {
         }
 
         guard filledCount > 0 || checkboxReviewCount > 0 || existingValueSkippedCount > 0 else {
-            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, Date, or Signature."
+            let originalNote = originalArchived ? " The untouched original was saved in Document History." : " The original could not be copied to Document History."
+            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, Date, or Signature." + originalNote
             return
         }
 
@@ -1353,7 +1380,9 @@ struct DocumentToolsView: View {
         generatedPDFURL = outputURL
         documentName = sourceURL.deletingPathExtension().lastPathComponent + " - AutoFilled"
         archivePDF(at: outputURL, title: documentName)
-        var reviewNote = ""
+        var reviewNote = originalArchived
+            ? " The untouched original is also saved in Document History."
+            : " Warning: the untouched original could not be copied to Document History."
         if checkboxReviewCount > 0 {
             reviewNote += " \(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
         }
