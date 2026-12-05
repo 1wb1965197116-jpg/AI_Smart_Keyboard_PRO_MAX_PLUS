@@ -25,6 +25,19 @@ struct FlirtMessageResponse: Decodable {
     let model: String?
 }
 
+struct SmartReplyRequest: Encodable {
+    let message: String
+    let tone: String
+    let context: String
+    let goal: String
+}
+
+struct SmartReplyResponse: Decodable {
+    let replies: [String]?
+    let error: String?
+    let model: String?
+}
+
 struct WritingAssistRequest: Encodable {
     let text: String
     let task: String
