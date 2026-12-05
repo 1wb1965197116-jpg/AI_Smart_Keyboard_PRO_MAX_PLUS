@@ -520,7 +520,7 @@ struct DocumentToolsView: View {
                     } label: {
                         Label("Apply Approved Fields", systemImage: "checkmark.circle.fill")
                     }
-                    .disabled(!autofillReviewItems.contains(where: \\.isApproved))
+                    .disabled(!autofillReviewItems.contains(where: \.isApproved))
                     Text("Turn off any field you do not want inserted. Only approved fields are applied to the document draft. Values are suggestions from My Details or the current date; verify every result.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -1094,7 +1094,7 @@ struct DocumentToolsView: View {
                 output = output.replacingOccurrences(of: "{{TODAY}}", with: item.value)
             }
             guard let label = labelPatterns[item.id] else { continue }
-            let pattern = "(?im)^([ \t]*(?:\(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"
+            let pattern = #"(?im)^([ \t]*(?:\#(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"#
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let range = NSRange(output.startIndex..<output.endIndex, in: output)
                 output = regex.stringByReplacingMatches(
