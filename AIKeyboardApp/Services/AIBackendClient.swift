@@ -112,6 +112,24 @@ enum AIBackendClient {
         return messages
     }
 
+    static func generateSmartReplies(
+        message: String,
+        tone: String,
+        context: String,
+        goal: String,
+        baseURL: String
+    ) async throws -> [String] {
+        let response: SmartReplyResponse = try await post(
+            path: "/api/messages/replies",
+            body: SmartReplyRequest(message: message, tone: tone, context: context, goal: goal),
+            baseURL: baseURL
+        )
+        guard let replies = response.replies, !replies.isEmpty else {
+            throw AIBackendError.serverMessage(response.error ?? AIBackendError.emptyReplies.localizedDescription)
+        }
+        return replies
+    }
+
     static func assistWriting(
         text: String,
         task: String,
@@ -171,6 +189,9 @@ enum AIBackendClient {
                 throw AIBackendError.serverMessage(error)
             }
             if let writing = decoded as? WritingAssistResponse, let error = writing.error {
+                throw AIBackendError.serverMessage(error)
+            }
+            if let smart = decoded as? SmartReplyResponse, let error = smart.error {
                 throw AIBackendError.serverMessage(error)
             }
             throw AIBackendError.serverMessage("The AI server returned HTTP \(http.statusCode).")
