@@ -1,127 +1,117 @@
 # AI Smart Keyboard PRO MAX PLUS
 
-Native iPhone companion app and custom keyboard extension.
+Native iPhone companion app, custom keyboard extension, Apple Calendar synchronization, sports reminders, and server-powered AI messaging.
 
 ## Project structure
 
-- `AIKeyboardApp/` — SwiftUI companion app and tab navigation.
-- `AIKeyboardApp/Calendar/` — Apple Calendar connection, EventKit permission handling, event reading, and event creation.
-- `AIKeyboardApp/Features/` — feature hub, birthday/holiday occasions, sports game reminders, sports message reply assistant, and local notifications.
-- `AIKeyboardExtension/` — custom UIKit keyboard extension for local text entry.
-- `project.yml` — XcodeGen project definition for the app and embedded keyboard extension.
+- `AIKeyboardApp/` — SwiftUI companion app.
+- `AIKeyboardApp/Calendar/` — EventKit Calendar permission flow, event list, and event creation.
+- `AIKeyboardApp/Features/` — birthday/holiday manager, sports reminders, sports message cards, sports replies, and flirt/romance assistant.
+- `AIKeyboardApp/Services/AIBackendClient.swift` — secure HTTPS client for the AI backend.
+- `AIKeyboardExtension/` — UIKit custom keyboard extension.
+- `backend/` — Express API; the OpenAI API key stays on the server.
+- `project.yml` — XcodeGen project definition.
 
 ## Apple Calendar synchronization
 
-Calendar sync runs in the **companion app**. The keyboard extension does not request calendar permission.
+Calendar sync runs in the **companion app**. The keyboard extension does not request Calendar permission.
 
-The Calendar tab offers:
-- **Full Access** — display events for the next 12 months and add events.
-- **Add Events Only** — add events approved by the user without reading existing events.
-- **Synchronize Now** — refresh the upcoming event list when full access is granted.
-- **Create an Apple Calendar Event** — enter a title and date/time, then save it to the iPhone's default writable calendar.
+The Calendar tab supports:
+- Full access to read upcoming events for the next 12 months.
+- Add-only access to create user-approved events without reading existing events.
+- Synchronize Now to refresh the event list.
+- Create an event in the iPhone's default writable calendar.
 
-On iOS 17 and later, the app uses `requestFullAccessToEvents()` and `requestWriteOnlyAccessToEvents()`. On earlier supported iOS versions, it uses the compatible `requestAccess(to: .event)` API.
+On iOS 17 and later, the app uses EventKit's full-access and write-only permission APIs. Earlier supported iOS versions use the compatible event access API. There is no separate Apple Calendar login; the app asks iOS for permission to use calendars already configured on the device.
 
-The app declares `NSCalendarsFullAccessUsageDescription`, `NSCalendarsWriteOnlyAccessUsageDescription`, and the older `NSCalendarsUsageDescription` in `AIKeyboardApp/Info.plist`.
+## Birthdays and holidays
 
-There is no separate Apple Calendar login. The app asks iOS for permission to access calendars already configured on the device. Permission can be changed later in iPhone Settings.
+The Birthday & Holiday Manager stores occasions locally and can schedule annual reminders one week before, one day before, and on the day at 9:00 AM. It currently does not import Contacts birthdays; that requires a separate Contacts permission and integration.
 
-## Birthday and holiday reminders
+## Sports game reminders and cards
 
-The Birthday & Holiday Manager stores occasions locally on the device. When notification permission is granted, it schedules annual reminders at 9:00 AM:
-- One week before: prepare a greeting or card.
-- One day before: prepare tomorrow's message.
-- On the day: occasion reminder.
+Users can save a matchup, league, game time, optional recipient notes, and a reminder lead time. The app schedules a pre-game notification and a follow-up prompt to enter the result. The message-card composer supports good-game, congratulations, friendly-rivalry, fan-hype, and respectful tones, with optional score/result and a personal note.
 
-The current form supports birthdays, anniversaries, holidays, graduations, reunions, and custom occasions. It does not yet import Contacts birthdays. Reading birthdays from Contacts would require a separate Contacts permission.
+The user reviews and shares the message through the iOS share sheet. The current app does not silently send texts or automatically read Messages.
 
-## Sports game and update reminders
+**Live score tracking is not yet connected.** It requires a sports-data provider and team/game mapping in the secure backend before automatic live/final score alerts can be enabled.
 
-The AI Studio includes a Sports Game & Update Reminders screen. Users can save a matchup, league, scheduled start time, optional people to notify, and a reminder lead time. The app schedules a local iPhone notification before the game and a follow-up prompt about three hours after the scheduled start to enter a score or result. The score/result can be shared through the iOS share sheet (including Messages), with the user choosing recipients and approving the message. This foundation does not fetch live schedules or scores and does not send messages automatically; a future sports-data service integration is required for automatic game and score detection.
+## AI Sports Message Reply Assistant
 
-## Sports score tracking and shareable game cards
+Paste an incoming sports message, choose a tone, and tap Generate AI Replies to request up to three AI-written responses from the backend. Local fallback templates are also available. The app does not read the Messages inbox; users paste the text themselves and approve any sharing.
 
-The sports reminder flow now includes a game message-card composer. Users can select which team to recognize, choose a tone (good game, congratulations, friendly rivalry, fan hype, or respectful), add a score/result and personal note, preview the card wording, and share it through the iOS share sheet. The recipient selection and send action remain user-controlled. This current composer uses on-device templates; it is not yet connected to an AI model and does not generate a standalone image file.
+## AI Flirt & Romance Assistant
 
-Automatic score tracking is a separate integration still required: connect a licensed sports scores/schedules data provider through a secure backend, associate saved teams with provider IDs, refresh live/final scores, and trigger notifications when a tracked game changes status or ends. Do not put provider API keys in the iOS app or GitHub repository.
+The AI Studio includes a working assistant screen for:
+- Composing a new flirty message from a short idea or situation.
+- Suggesting replies to a message the user pastes.
+- Seven styles: Sweet, Playful, Charming, Confident, Romantic, Witty, and Subtle.
+- Five intensity levels, from subtle to bold-but-respectful.
+- Relationship context from a new connection through a long-term relationship.
+- Three alternatives per request, with user-controlled sharing.
 
-## Sports message reply assistant
+The backend instructions require respectful, non-explicit wording and prohibit pressure, manipulation, and assumptions of mutual interest. The assistant never reads the Messages inbox or sends messages automatically.
 
-The AI Studio also includes a Sports Message Reply Assistant. Paste a sports-related incoming message, review the locally detected sports keywords, choose a reply tone (friendly, excited, respectful, playful rivalry, or short and casual), and share one of the suggested replies through the iOS share sheet. This first version uses on-device keyword detection and templates; it is not connected to an AI model and does not read the Messages inbox or send replies automatically. The user must provide the message text and approve sharing.
+## Secure AI backend
 
-## Secure AI reply backend
+The existing Render service is:
 
-A Node.js backend now provides a real OpenAI-powered reply endpoint for the Sports Message Reply Assistant.
+- Base URL: `https://ai-smart-keyboard-api.onrender.com`
+- Health endpoint: `https://ai-smart-keyboard-api.onrender.com/health`
+- Dashboard: `https://dashboard.render.com/web/srv-dc9mhsh7lnhs7392tq9g`
 
-- `backend/server.js` — Express API with `GET /health` and `POST /api/sports/replies`.
-- `backend/package.json` — Node.js dependencies and start command.
-- `AIKeyboardApp/Services/AIBackendClient.swift` — iPhone networking client.
-- The iPhone app lets the user enter the deployed backend's HTTPS base URL in the Sports Message Reply Assistant screen.
-- The app sends only the pasted message and selected reply tone when the user taps **Generate AI Replies**.
-- The backend keeps the OpenAI API key in its private environment and returns up to three suggestions. The app still offers local templates when the AI backend is not configured.
+Endpoints:
+- `GET /health` — reports service health, model name, and whether an API key is configured; it never returns the key.
+- `POST /api/sports/replies` — returns sports reply suggestions.
+- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.
 
-### Deploy the backend to Render
+The iPhone app uses the HTTPS backend URL. The OpenAI key must remain in Render's private environment variables as `OPENAI_API_KEY`; never place it in Swift source, the app, or GitHub. The backend uses `OPENAI_MODEL` if set, otherwise its configured default.
 
-1. In Render, create a **New → Web Service** connected to this GitHub repository.
-2. Select branch `feature/native-ios-calendar-foundation` while testing this feature.
-3. Set **Root Directory** to `backend`.
-4. Set **Build Command** to `npm install`.
-5. Set **Start Command** to `npm start`.
-6. Set **Health Check Path** to `/health`.
-7. Add `OPENAI_API_KEY` as a private Render environment variable. Paste the key directly into Render; never put it in GitHub or the iPhone app.
-8. Optionally set `OPENAI_MODEL`; the backend default is `gpt-5.5`.
-9. Deploy, then open the service's `/health` URL and confirm `ok: true` and `aiConfigured: true`.
-10. Copy the service's HTTPS base URL into the app's **AI Studio → Sports Message Reply Assistant → AI backend connection** field.
+### Check the key configuration
 
-The backend limits message input to 4,000 characters and applies a basic per-IP request limit. Its in-memory limiter is a starter safeguard; use a shared store before scaling across multiple service instances. No API key has been added to this repository, and the backend is not deployed until you configure its Render service and private key.
+Open the health URL above. The response should include:
+- `"ok": true`
+- `"aiConfigured": true`
 
-## Build requirements
+If `aiConfigured` is false, check that the Render variable is named exactly `OPENAI_API_KEY`, save it, and wait for the service to finish redeploying. Do not share the key in chat.
 
-A native iOS app and keyboard extension must be built, signed, and installed using **Xcode on macOS**. Render and GitHub Pages cannot install a custom keyboard on an iPhone.
+### Backend limits
 
-1. Install Xcode on a Mac.
-2. Install XcodeGen.
-3. Clone this repository.
-4. From the repository root run:
+- User text is limited to 4,000 characters.
+- Only supported tones, contexts, and intensity values are accepted.
+- A basic per-IP in-memory limit allows 20 API requests per minute per running instance; use a shared store before scaling horizontally.
+- The API returns suggestions only. It does not send texts.
 
-   ```bash
-   xcodegen generate
-   open AISmartKeyboard.xcodeproj
-   ```
+## Native iPhone build and installation
 
+A custom iOS keyboard extension must be built, signed, and installed with **Xcode on macOS**. GitHub and Render host the source/backend but cannot install the keyboard on the iPhone.
+
+1. Install Xcode and XcodeGen on a Mac.
+2. Clone this repository.
+3. From the repository root run `xcodegen generate`.
+4. Open `AISmartKeyboard.xcodeproj`.
 5. Select the `AISmartKeyboard` scheme and an iPhone device or simulator.
-6. Set your Apple Developer Team and signing identity for both app and keyboard extension targets.
-7. Build and run the companion app on the iPhone.
-8. On iPhone, open **Settings → General → Keyboard → Keyboards → Add New Keyboard**, then select **AI Smart Keyboard**.
+6. Set your Apple Developer Team for both the app and keyboard extension targets.
+7. Build and run the companion app.
+8. On iPhone, open Settings → General → Keyboard → Keyboards → Add New Keyboard and select AI Smart Keyboard.
 
-## Implemented in this foundation
+The project deployment target is iOS 16.0.
 
-- SwiftUI companion app with Home, Calendar, Keyboard Setup, and AI Studio tabs.
-- Native EventKit full-access and add-only permission flows.
-- Upcoming calendar event list for the next 12 months.
-- User-approved calendar event creation.
-- Custom keyboard extension with letter keys, shift, delete, space, return, and next-keyboard controls.
-- Keyboard setup instructions.
-- Locally saved birthday/holiday occasions.
-- Annual notification reminders with separate notification permission.
+## Current limitations / next integrations
 
-## Feature roadmap — not yet connected
+- Automatic live sports schedules and scores need a licensed data provider.
+- The sports card composer currently shares formatted text; exportable image cards are future work.
+- Birthday import from Contacts needs separate permission and implementation.
+- AI Writer, translation, grammar/rewrite tools, and the remaining creative studios still need their individual workflows and backend endpoints.
+- The custom keyboard is a basic local text-entry foundation; AI actions inside the keyboard, symbol layouts, and advanced keyboard controls remain future work.
+- A Mac with Xcode and Apple signing is required for device installation.
 
-The feature hub lists planned modules that still need their working workflows and AI service integration:
-- AI writing, spelling/grammar, rewriting, summaries, translation, and smart replies.
-- Flirt-to-message and flirt-response assistant with adjustable tone and boundaries.
-- Personalized birthday/holiday greeting generation and card creation.
-- Calligraphy, handwriting, signature, font, symbol, and theme studios.
-- AI provider configuration for the remaining writing, translation, flirt, and creative tools. The secure server-side AI foundation is now implemented for sports replies; it still requires deployment and an API key.
+## Privacy
 
-No private AI API keys are stored in this repository. The current keyboard is a local text-entry keyboard and does not require Full Access. AI/network capabilities are not yet connected.
-
-## Privacy notes
-
-- Calendar access is requested only after the user taps a Calendar connection option.
-- Add-only permission does not expose existing calendar events.
-- Contacts birthday import needs separate Contacts permission.
-- Local reminders need notification permission.
-- AI provider keys must be stored server-side, never embedded in the iOS app or keyboard extension.
+- Calendar permission is requested only by the companion app after the user initiates connection.
+- Add-only Calendar permission does not expose existing events.
+- AI requests are sent only after the user taps the relevant generate button.
+- API keys stay server-side.
+- Users review and approve any message they choose to share.
 
 Repository: https://github.com/1wb1965197116-jpg/AI_Smart_Keyboard_PRO_MAX_PLUS
