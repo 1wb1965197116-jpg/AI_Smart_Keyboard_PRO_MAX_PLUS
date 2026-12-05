@@ -1,5 +1,42 @@
 import SwiftUI
 import UIKit
+import Security
+
+private enum LocalSecureStore {
+    static func save(_ value: String, key: String) -> Bool {
+        guard let data = value.data(using: .utf8) else { return false }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func load(key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
 
 private struct AutofillProfile: Codable {
     var fullName = ""
@@ -26,7 +63,7 @@ private struct SignatureStroke: Codable {
 }
 
 struct DocumentToolsView: View {
-    @AppStorage("documentAutofillProfileJSON") private var profileJSON = ""
+    @State private var profileJSON = ""
     @AppStorage("documentTypedSignature") private var savedSignature = ""
     @AppStorage("documentSignatureFont") private var savedSignatureFont = "SnellRoundhand"
     @AppStorage("documentSignatureDrawingJSON") private var savedDrawingJSON = "[]"
@@ -108,7 +145,7 @@ struct DocumentToolsView: View {
                     statusMessage = "Saved profile details cleared from this app."
                 }
             } footer: {
-                Text("Your reusable details stay on this iPhone in this app. They are not sent to the AI backend. Do not store Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers here.")
+                Text("Your reusable details are stored in the iPhone Keychain on this device and are not sent to the AI backend. Do not store Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers here.")
             }
 
             if let statusMessage {
@@ -260,6 +297,7 @@ struct DocumentToolsView: View {
     }
 
     private func loadSavedData() {
+        profileJSON = LocalSecureStore.load(key: "document-autofill-profile") ?? ""
         if let data = profileJSON.data(using: .utf8),
            let decoded = try? JSONDecoder().decode(AutofillProfile.self, from: data) {
             profile = decoded
@@ -278,8 +316,12 @@ struct DocumentToolsView: View {
             statusMessage = "Could not save your details."
             return
         }
+        guard LocalSecureStore.save(value, key: "document-autofill-profile") else {
+            statusMessage = "iPhone Keychain could not save your details. Try again."
+            return
+        }
         profileJSON = value
-        statusMessage = "Your details are saved on this iPhone."
+        statusMessage = "Your details are saved securely in this iPhone's Keychain."
     }
 
     private func fillDocument() {
