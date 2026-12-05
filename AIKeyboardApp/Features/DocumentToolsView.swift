@@ -515,7 +515,7 @@ struct DocumentToolsView: View {
                         }
                     }
                     if let selected = signatureProfiles.first(where: { $0.id == selectedSignatureProfileID }) {
-                        Text("Selected: \\(selected.name)")
+                        Text("Selected: \(selected.name)")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         Button("Delete Selected Signature Profile", role: .destructive) {
@@ -591,8 +591,8 @@ struct DocumentToolsView: View {
     }
 
     private var selectedHandwrittenStrokes: [SignatureStroke] {
-        if let selected = signatureProfiles.first(where: { $0.id == selectedSignatureProfileID }) {
-            return selected.strokes
+        if !signatureProfiles.isEmpty {
+            return signatureProfiles.first(where: { $0.id == selectedSignatureProfileID })?.strokes ?? []
         }
         if let data = savedDrawingJSON.data(using: .utf8),
            let legacy = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
@@ -634,7 +634,7 @@ struct DocumentToolsView: View {
             savedDrawingJSON = value
         }
         persistSignatureProfiles()
-        statusMessage = "Signature profile ‘\\(name)’ saved on this iPhone and ready for PDF placement."
+        statusMessage = "Signature profile ‘\(name)’ saved on this iPhone and ready for PDF placement."
     }
 
     private func deleteSelectedSignatureProfile() {
@@ -642,8 +642,15 @@ struct DocumentToolsView: View {
         let removedName = signatureProfiles[index].name
         signatureProfiles.remove(at: index)
         selectedSignatureProfileID = signatureProfiles.first?.id ?? ""
+        if let nextProfile = signatureProfiles.first,
+           let data = try? JSONEncoder().encode(nextProfile.strokes),
+           let value = String(data: data, encoding: .utf8) {
+            savedDrawingJSON = value
+        } else if signatureProfiles.isEmpty {
+            savedDrawingJSON = "[]"
+        }
         persistSignatureProfiles()
-        statusMessage = "Deleted signature profile ‘\\(removedName)’. Other saved profiles are unchanged."
+        statusMessage = "Deleted signature profile ‘\(removedName)’. Other saved profiles are unchanged."
     }
 
     private func saveProfile() {
@@ -837,7 +844,7 @@ struct DocumentToolsView: View {
             do {
                 filledCount = try ocrAndFillPDF(pdf: pdf, values: values)
             } catch {
-                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \\(error.localizedDescription)"
+                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \(error.localizedDescription)"
                 return
             }
         }
@@ -848,7 +855,7 @@ struct DocumentToolsView: View {
         }
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AutoFilled-\\(UUID().uuidString).pdf")
+            .appendingPathComponent("AutoFilled-\(UUID().uuidString).pdf")
         guard pdf.write(to: outputURL) else {
             pdfStatus = "The PDF fields were matched, but the completed PDF could not be saved."
             return
@@ -856,9 +863,9 @@ struct DocumentToolsView: View {
         generatedPDFURL = outputURL
         var reviewNote = ""
         if checkboxReviewCount > 0 {
-            reviewNote = " \\(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
+            reviewNote = " \(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
         }
-        pdfStatus = "Prepared \\(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\\(reviewNote) Review every field before signing or submitting."
+        pdfStatus = "Prepared \(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\(reviewNote) Review every field before signing or submitting."
     }
 
     private func applyPDFTextStamp() {
@@ -877,7 +884,7 @@ struct DocumentToolsView: View {
         let pageBounds = selectedPage.bounds(for: .mediaBox)
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageBounds.size))
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Document-Stamped-\\(UUID().uuidString).pdf")
+            .appendingPathComponent("Document-Stamped-\(UUID().uuidString).pdf")
         let attributes: [NSAttributedString.Key: Any] = [
             .font: UIFont.systemFont(ofSize: CGFloat(textStampFontSize), weight: .medium),
             .foregroundColor: UIColor.black
@@ -911,9 +918,9 @@ struct DocumentToolsView: View {
             generatedPDFURL = outputURL
             isPlacingTextStamp = false
             hasSelectedSignaturePoint = false
-            pdfStatus = "Text stamp added to page \\(selectedSignaturePage + 1). Review the PDF before sharing."
+            pdfStatus = "Text stamp added to page \(selectedSignaturePage + 1). Review the PDF before sharing."
         } catch {
-            pdfStatus = "The text stamp could not be saved: \\(error.localizedDescription)"
+            pdfStatus = "The text stamp could not be saved: \(error.localizedDescription)"
         }
     }
 
