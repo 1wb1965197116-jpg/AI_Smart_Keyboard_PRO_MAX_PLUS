@@ -94,6 +94,9 @@ struct DocumentToolsView: View {
     @State private var hasSelectedSignaturePoint = false
     @State private var signatureWidthRatio = 0.34
     @State private var signatureRotationDegrees = 0.0
+    @State private var isPlacingTextStamp = false
+    @State private var pdfTextStamp = ""
+    @State private var textStampFontSize = 18.0
 
     private let signatureFonts = [
         ("SnellRoundhand", "Handwritten"),
@@ -250,9 +253,50 @@ struct DocumentToolsView: View {
                 if let generatedPDFURL {
                     Button {
                         isPlacingPDFSignature = true
+                        isPlacingTextStamp = false
                         hasSelectedSignaturePoint = false
                     } label: {
                         Label("Place Handwritten Signature on PDF", systemImage: "signature")
+                    }
+                    Button {
+                        pdfTextStamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
+                        isPlacingTextStamp = true
+                        isPlacingPDFSignature = false
+                        hasSelectedSignaturePoint = false
+                    } label: {
+                        Label("Insert Date or Initials", systemImage: "textformat")
+                    }
+                    if isPlacingTextStamp {
+                        TextField("Enter date, initials, or short text", text: $pdfTextStamp)
+                            .textInputAutocapitalization(.characters)
+                        HStack {
+                            Text("Text size")
+                            Slider(value: $textStampFontSize, in: 10...36, step: 1)
+                            Text("\(Int(textStampFontSize)) pt")
+                                .foregroundStyle(.secondary)
+                        }
+                        PDFSignaturePlacementView(url: generatedPDFURL) { pageIndex, normalizedPoint in
+                            selectedSignaturePage = pageIndex
+                            selectedSignaturePoint = normalizedPoint
+                            hasSelectedSignaturePoint = true
+                        }
+                        .frame(height: 300)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35)))
+                        if hasSelectedSignaturePoint {
+                            Text("Text position selected on page \(selectedSignaturePage + 1).")
+                                .font(.footnote)
+                            Button {
+                                applyPDFTextStamp()
+                            } label: {
+                                Label("Apply Text to PDF", systemImage: "checkmark.seal")
+                            }
+                            .disabled(pdfTextStamp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        Button("Cancel Text Placement") {
+                            isPlacingTextStamp = false
+                            hasSelectedSignaturePoint = false
+                        }
+                        .foregroundStyle(.secondary)
                     }
                     if isPlacingPDFSignature {
                         Text("Tap the PDF where the center of your signature should appear.")
@@ -708,6 +752,62 @@ struct DocumentToolsView: View {
             reviewNote = " \\(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
         }
         pdfStatus = "Prepared \\(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\\(reviewNote) Review every field before signing or submitting."
+    }
+
+    private func applyPDFTextStamp() {
+        let text = pdfTextStamp.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty,
+              hasSelectedSignaturePoint,
+              let sourceURL = generatedPDFURL,
+              let document = PDFDocument(url: sourceURL),
+              selectedSignaturePage >= 0,
+              selectedSignaturePage < document.pageCount,
+              let selectedPage = document.page(at: selectedSignaturePage) else {
+            pdfStatus = "Enter the date or initials and select a position on the PDF."
+            return
+        }
+
+        let pageBounds = selectedPage.bounds(for: .mediaBox)
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageBounds.size))
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Document-Stamped-\\(UUID().uuidString).pdf")
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: CGFloat(textStampFontSize), weight: .medium),
+            .foregroundColor: UIColor.black
+        ]
+        let textSize = (text as NSString).size(withAttributes: attributes)
+        let center = CGPoint(
+            x: selectedSignaturePoint.x * pageBounds.width,
+            y: (1 - selectedSignaturePoint.y) * pageBounds.height
+        )
+        let textRect = CGRect(
+            x: min(max(center.x - textSize.width / 2, 0), max(pageBounds.width - textSize.width, 0)),
+            y: min(max(center.y - textSize.height / 2, 0), max(pageBounds.height - textSize.height, 0)),
+            width: textSize.width,
+            height: textSize.height
+        )
+
+        let data = renderer.pdfData { context in
+            for pageIndex in 0..<document.pageCount {
+                guard let page = document.page(at: pageIndex) else { continue }
+                let bounds = page.bounds(for: .mediaBox)
+                context.beginPage(withBounds: CGRect(origin: .zero, size: bounds.size), pageInfo: [:])
+                page.draw(with: .mediaBox, to: context.cgContext)
+                if pageIndex == selectedSignaturePage {
+                    text.draw(in: textRect, withAttributes: attributes)
+                }
+            }
+        }
+
+        do {
+            try data.write(to: outputURL, options: .atomic)
+            generatedPDFURL = outputURL
+            isPlacingTextStamp = false
+            hasSelectedSignaturePoint = false
+            pdfStatus = "Text stamp added to page \\(selectedSignaturePage + 1). Review the PDF before sharing."
+        } catch {
+            pdfStatus = "The text stamp could not be saved: \\(error.localizedDescription)"
+        }
     }
 
     private func applyHandwrittenSignature() {
