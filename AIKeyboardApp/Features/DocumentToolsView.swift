@@ -1284,6 +1284,10 @@ struct DocumentToolsView: View {
             return
         }
         let originalArchived = archiveOriginalPDFIfNeeded(at: sourceURL)
+        guard originalArchived else {
+            pdfStatus = "AutoFill stopped because the untouched original PDF could not be safely copied to Document History. Check available iPhone storage and try again. Your selected source PDF was not modified."
+            return
+        }
 
         let todayFormatter = DateFormatter()
         todayFormatter.dateStyle = .short
