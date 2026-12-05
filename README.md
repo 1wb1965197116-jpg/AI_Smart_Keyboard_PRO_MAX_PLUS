@@ -181,3 +181,9 @@ Scanned-PDF OCR now ignores text observations below a 0.55 recognition-confidenc
 ## Preserve untouched source PDFs
 
 Before applying PDF form-field values or OCR text overlays, the app attempts to copy the untouched source PDF into the on-device Document History as a separate “Original” record. The AutoFilled result is saved separately. Reopening a PDF already stored in Document History does not create another original copy. If the original cannot be archived, the result status reports that limitation. This preserves a clean source for comparison and recovery.
+
+
+### Require original PDF backup before AutoFill
+- PDF AutoFill now stops if the untouched source PDF cannot be copied into on-device Document History.
+- The app reports the storage/backup issue and does not proceed with field filling until the original can be preserved.
+- This applies to imported PDFs and camera-created scan PDFs; PDFs already stored in Document History are treated as their own preserved source.
