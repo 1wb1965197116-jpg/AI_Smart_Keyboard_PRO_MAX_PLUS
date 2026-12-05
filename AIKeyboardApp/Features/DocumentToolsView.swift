@@ -331,12 +331,12 @@ struct DocumentToolsView: View {
             }
 
             if !documentHistory.isEmpty {
-                Section("Document history (\\(documentHistory.count))") {
+                Section("Document history (\(documentHistory.count))") {
                     TextField("Search saved documents", text: $documentHistorySearchText)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     if filteredDocumentHistory.isEmpty {
-                        Text("No saved documents match ‘\\(documentHistorySearchText)’.")
+                        Text("No saved documents match ‘\(documentHistorySearchText)’.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     } else {
