@@ -61,6 +61,21 @@ struct FeatureHubView: View {
 
                 Section("AI messaging") {
                     NavigationLink {
+                        SmartRepliesAssistantView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Smart Replies").font(.headline)
+                                Text("Paste any incoming message and get three replies matched to your tone, situation, and goal.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "bubble.left.and.bubble.right.fill").foregroundStyle(.indigo)
+                        }
+                    }
+
+
+                    NavigationLink {
                         AIWritingAssistantView()
                     } label: {
                         Label {
@@ -111,7 +126,7 @@ struct FeatureHubView: View {
             }
             .navigationTitle("AI Studio")
             .safeAreaInset(edge: .bottom) {
-                Text("AI Writer, Sports Replies, and Flirt & Romance use your configured AI backend. Other creative tools are planned for future integration.")
+                Text("Smart Replies, AI Writer, Sports Replies, and Flirt & Romance use your configured AI backend. Other creative tools are planned for future integration.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding()
