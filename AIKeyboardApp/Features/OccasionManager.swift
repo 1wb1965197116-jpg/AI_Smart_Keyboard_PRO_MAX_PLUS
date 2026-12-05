@@ -42,13 +42,67 @@ final class OccasionManager: ObservableObject {
         scheduleNotifications(for: item)
     }
 
+    func addCommonUSHolidays(for year: Int = Calendar.current.component(.year, from: Date())) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        func date(month: Int, day: Int) -> Date? {
+            calendar.date(from: DateComponents(year: year, month: month, day: day))
+        }
+        func nthWeekday(month: Int, weekday: Int, occurrence: Int) -> Date? {
+            guard let first = date(month: month, day: 1) else { return nil }
+            let firstWeekday = calendar.component(.weekday, from: first)
+            let offset = (weekday - firstWeekday + 7) % 7
+            return calendar.date(byAdding: .day, value: offset + (occurrence - 1) * 7, to: first)
+        }
+        func lastWeekday(month: Int, weekday: Int) -> Date? {
+            guard let range = calendar.range(of: .day, in: .month, for: date(month: month, day: 1) ?? Date()),
+                  let last = date(month: month, day: range.count) else { return nil }
+            let lastWeekdayValue = calendar.component(.weekday, from: last)
+            let offset = (lastWeekdayValue - weekday + 7) % 7
+            return calendar.date(byAdding: .day, value: -offset, to: last)
+        }
+
+        let holidays: [(String, Date?)] = [
+            ("New Year's Day", date(month: 1, day: 1)),
+            ("Martin Luther King Jr. Day", nthWeekday(month: 1, weekday: 2, occurrence: 3)),
+            ("Valentine's Day", date(month: 2, day: 14)),
+            ("Presidents' Day", nthWeekday(month: 2, weekday: 2, occurrence: 3)),
+            ("Memorial Day", lastWeekday(month: 5, weekday: 2)),
+            ("Juneteenth", date(month: 6, day: 19)),
+            ("Independence Day", date(month: 7, day: 4)),
+            ("Labor Day", nthWeekday(month: 9, weekday: 2, occurrence: 1)),
+            ("Indigenous Peoples' Day", nthWeekday(month: 10, weekday: 2, occurrence: 2)),
+            ("Halloween", date(month: 10, day: 31)),
+            ("Veterans Day", date(month: 11, day: 11)),
+            ("Thanksgiving Day", nthWeekday(month: 11, weekday: 5, occurrence: 4)),
+            ("Christmas Day", date(month: 12, day: 25))
+        ]
+
+        var added = 0
+        for (name, holidayDate) in holidays {
+            guard let holidayDate else { continue }
+            let exists = occasions.contains {
+                $0.title == name && $0.category == "Holiday"
+                    && monthDayKey($0.date) == monthDayKey(holidayDate)
+            }
+            if !exists {
+                let item = OccasionItem(title: name, date: holidayDate, category: "Holiday")
+                occasions.append(item)
+                scheduleNotifications(for: item)
+                added += 1
+            }
+        }
+        if added > 0 { save() }
+        return added
+    }
+
     func importContactBirthdays() async throws -> Int {
         let contactStore = CNContactStore()
+        let status = CNContactStore.authorizationStatus(for: .contacts)
         let authorized: Bool
-        switch CNContactStore.authorizationStatus(for: .contacts) {
-        case .authorized:
+        if status == .authorized {
             authorized = true
-        case .notDetermined:
+        } else if status == .notDetermined {
             authorized = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Bool, Error>) in
                 contactStore.requestAccess(for: .contacts) { granted, error in
                     if let error {
@@ -58,11 +112,9 @@ final class OccasionManager: ObservableObject {
                     }
                 }
             }
-        case .limited:
+        } else if #available(iOS 18.0, *), status == .limited {
             authorized = true
-        case .denied, .restricted:
-            authorized = false
-        @unknown default:
+        } else {
             authorized = false
         }
 
