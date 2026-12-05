@@ -222,7 +222,7 @@ struct DocumentToolsView: View {
                         Label("Retake Document Photo", systemImage: "arrow.counterclockwise.camera")
                     }
                 }
-                Text("Photograph a paper form. The app converts the photo into a PDF, then uses on-device OCR to find supported printed labels and fill them from My Details. The photo and OCR stay on this iPhone unless you choose to share the completed PDF.")
+                Text("Scan and crop one or more pages with the iPhone document scanner. The app combines up to 30 pages into a PDF, then uses on-device OCR to find supported printed labels and fill them from My Details. Scans and OCR stay on this iPhone unless you choose to share the completed PDF.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
