@@ -22,6 +22,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.bhrservices.aismartkeyboard
         PRODUCT_NAME: AI Smart Keyboard
         PRODUCT_MODULE_NAME: AISmartKeyboardApp
+        CODE_SIGN_ENTITLEMENTS: AIKeyboardApp/AISmartKeyboard.entitlements
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -45,6 +46,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.bhrservices.aismartkeyboard.keyboard
         PRODUCT_NAME: AI Smart Keyboard
         PRODUCT_MODULE_NAME: AIKeyboardExtension
+        CODE_SIGN_ENTITLEMENTS: AIKeyboardExtension/AIKeyboardExtension.entitlements
         GENERATE_INFOPLIST_FILE: YES
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
