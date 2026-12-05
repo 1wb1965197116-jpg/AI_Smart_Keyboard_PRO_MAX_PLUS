@@ -1071,41 +1071,41 @@ struct DocumentToolsView: View {
 
     private func applyApprovedAutofillFields() {
         var output = documentText
-        let approved = autofillReviewItems.filter(\\.isApproved)
+        let approved = autofillReviewItems.filter(\.isApproved)
         let labelPatterns: [String: String] = [
-            "FULL_NAME": "full\\\\s+legal\\\\s+name|full\\\\s+name|applicant\\\\s+name|name",
-            "PREFERRED_NAME": "preferred\\\\s+name",
-            "EMAIL": "email(?:\\\\s+address)?",
-            "PHONE": "phone(?:\\\\s+number)?|telephone|mobile(?:\\\\s+phone)?|cell(?:\\\\s+phone)?|contact\\\\s+number",
-            "ADDRESS_LINE_1": "street\\\\s+address|mailing\\\\s+address|home\\\\s+address|address",
+            "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name",
+            "PREFERRED_NAME": "preferred\\s+name",
+            "EMAIL": "email(?:\\s+address)?",
+            "PHONE": "phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number",
+            "ADDRESS_LINE_1": "street\\s+address|mailing\\s+address|home\\s+address|address",
             "ADDRESS_LINE_2": "apartment|unit|suite",
             "CITY": "city|town",
             "STATE": "state|province",
-            "POSTAL_CODE": "zip(?:\\\\s+code)?|postal\\\\s+code",
+            "POSTAL_CODE": "zip(?:\\s+code)?|postal\\s+code",
             "COMPANY": "company|business|employer|organization",
-            "JOB_TITLE": "job\\\\s+title|position|occupation",
-            "WEBSITE": "website|web\\\\s+site",
-            "DATE": "date|date\\\\s+signed|application\\\\s+date",
-            "SIGNATURE": "applicant\\\\s+signature|signer\\\\s+signature|signature"
+            "JOB_TITLE": "job\\s+title|position|occupation",
+            "WEBSITE": "website|web\\s+site",
+            "DATE": "date|date\\s+signed|application\\s+date",
+            "SIGNATURE": "applicant\\s+signature|signer\\s+signature|signature"
         ]
         for item in approved {
-            output = output.replacingOccurrences(of: "{{\\(item.id)}}", with: item.value)
+            output = output.replacingOccurrences(of: "{{\(item.id)}}", with: item.value)
             if item.id == "DATE" {
                 output = output.replacingOccurrences(of: "{{TODAY}}", with: item.value)
             }
             guard let label = labelPatterns[item.id] else { continue }
-            let pattern = "(?im)^([ \\t]*(?:\\(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
+            let pattern = "(?im)^([ \t]*(?:\(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let range = NSRange(output.startIndex..<output.endIndex, in: output)
                 output = regex.stringByReplacingMatches(
                     in: output,
                     range: range,
-                    withTemplate: "$1\\(NSRegularExpression.escapedTemplate(for: item.value))"
+                    withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: item.value))"
                 )
             }
         }
         completedDocument = output
-        statusMessage = "Applied \\(approved.count) approved field(s). Review the completed text before sharing, signing, or submitting."
+        statusMessage = "Applied \(approved.count) approved field(s). Review the completed text before sharing, signing, or submitting."
     }
 
     private func createPDFAndAutofill(from images: [UIImage]) {
