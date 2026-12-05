@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 import Security
+import PDFKit
+import UniformTypeIdentifiers
 
 private enum LocalSecureStore {
     static func save(_ value: String, key: String) -> Bool {
@@ -78,6 +80,9 @@ struct DocumentToolsView: View {
     @State private var signatureFont = "SnellRoundhand"
     @State private var statusMessage: String?
     @State private var exportedSignatureImage: Image?
+    @State private var isImportingPDF = false
+    @State private var generatedPDFURL: URL?
+    @State private var pdfStatus: String?
 
     private let signatureFonts = [
         ("SnellRoundhand", "Handwritten"),
@@ -181,6 +186,25 @@ struct DocumentToolsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Fill an existing PDF form") {
+                Button {
+                    isImportingPDF = true
+                } label: {
+                    Label("Choose Fillable PDF", systemImage: "doc.text.magnifyingglass")
+                }
+                if let pdfStatus {
+                    Text(pdfStatus).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let generatedPDFURL {
+                    ShareLink(item: generatedPDFURL, preview: SharePreview(generatedPDFURL.lastPathComponent)) {
+                        Label("Share AutoFilled PDF", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Text("This fills interactive PDF form fields whose names match your saved details. Scanned or flat PDFs without form fields need a separate OCR and placement workflow.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section {
                 Button {
                     fillDocument()
@@ -215,6 +239,14 @@ struct DocumentToolsView: View {
 
             if let statusMessage {
                 Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .fileImporter(isPresented: $isImportingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let url):
+                fillPDFForm(at: url)
+            case .failure(let error):
+                pdfStatus = "Could not open the selected PDF: \(error.localizedDescription)"
             }
         }
     }
@@ -416,6 +448,82 @@ struct DocumentToolsView: View {
 
         completedDocument = output
         statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
+    }
+
+    private func fillPDFForm(at sourceURL: URL) {
+        let hasAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess { sourceURL.stopAccessingSecurityScopedResource() }
+        }
+
+        guard let pdf = PDFDocument(url: sourceURL) else {
+            pdfStatus = "This PDF could not be opened. Try another PDF file."
+            return
+        }
+
+        let values: [String: String] = [
+            "fullname": profile.fullName,
+            "name": profile.fullName,
+            "applicantname": profile.fullName,
+            "legalname": profile.fullName,
+            "preferredname": profile.preferredName,
+            "email": profile.email,
+            "emailaddress": profile.email,
+            "phone": profile.phone,
+            "phonenumber": profile.phone,
+            "telephone": profile.phone,
+            "address": profile.addressLine1,
+            "streetaddress": profile.addressLine1,
+            "addressline1": profile.addressLine1,
+            "addressline2": profile.addressLine2,
+            "apartment": profile.addressLine2,
+            "unit": profile.addressLine2,
+            "suite": profile.addressLine2,
+            "city": profile.city,
+            "town": profile.city,
+            "state": profile.state,
+            "province": profile.state,
+            "zip": profile.postalCode,
+            "zipcode": profile.postalCode,
+            "postalcode": profile.postalCode,
+            "company": profile.company,
+            "business": profile.company,
+            "employer": profile.company,
+            "organization": profile.company,
+            "jobtitle": profile.jobTitle,
+            "position": profile.jobTitle,
+            "website": profile.website,
+            "url": profile.website,
+            "signature": savedSignature,
+            "signername": savedSignature,
+            "applicantsignature": savedSignature
+        ]
+
+        var filledCount = 0
+        for pageIndex in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: pageIndex) else { continue }
+            for annotation in page.annotations where annotation.widgetFieldType == .text {
+                guard let fieldName = annotation.fieldName else { continue }
+                let normalized = fieldName.lowercased().filter { $0.isLetter || $0.isNumber }
+                guard let value = values[normalized], !value.isEmpty else { continue }
+                annotation.widgetStringValue = value
+                filledCount += 1
+            }
+        }
+
+        guard filledCount > 0 else {
+            pdfStatus = "No matching interactive PDF text fields were found. Try a fillable PDF with field names such as FullName, Email, Phone, Address, or Signature."
+            return
+        }
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AutoFilled-\(UUID().uuidString).pdf")
+        guard pdf.write(to: outputURL) else {
+            pdfStatus = "The PDF fields were matched, but the completed PDF could not be saved."
+            return
+        }
+        generatedPDFURL = outputURL
+        pdfStatus = "Filled \(filledCount) PDF field(s). Review the PDF before signing or submitting it."
     }
 
     private func appendSignature() {
