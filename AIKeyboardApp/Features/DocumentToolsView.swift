@@ -1065,7 +1065,7 @@ struct DocumentToolsView: View {
         let today = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
         let nameParts = profile.fullName.split(whereSeparator: { $0.isWhitespace })
         let firstName = nameParts.first.map(String.init) ?? ""
-        let lastName = nameParts.count > 1 ? String(nameParts.last!) : ""
+        let lastName = nameParts.last.map(String.init).flatMap { nameParts.count > 1 ? $0 : nil } ?? ""
         let proposals: [(String, String, String, String)] = [
             ("FULL_NAME", "Full legal name", profile.fullName, "Saved profile"),
             ("FIRST_NAME", "First / given name", firstName, "Derived from saved full name"),
@@ -1084,7 +1084,8 @@ struct DocumentToolsView: View {
             ("DATE", "Date", today, "Current date"),
             ("SIGNATURE", "Signature text", savedSignature, "Saved signature")
         ]
-        autofillReviewItems = proposals.compactMap { key, title, value, source in
+        autofillReviewItems = proposals.compactMap { proposal in
+            let (key, title, value, source) = proposal
             guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
             return AutofillReviewItem(id: key, title: title, value: value, matchType: source, isApproved: true)
         }
