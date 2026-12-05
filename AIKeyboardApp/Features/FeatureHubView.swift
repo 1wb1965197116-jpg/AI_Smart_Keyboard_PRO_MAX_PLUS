@@ -14,7 +14,7 @@ struct FeatureHubView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Personal occasions") {
+                Section("Sports and live updates") {\n                    NavigationLink {\n                        SportsReminderView()\n                    } label: {\n                        Label {\n                            VStack(alignment: .leading, spacing: 4) {\n                                Text("Sports Game & Update Reminders").font(.headline)\n                                Text("Save matchups, get game-day alerts, and share score updates.")\n                                    .font(.caption).foregroundStyle(.secondary)\n                            }\n                        } icon: {\n                            Image(systemName: "sportscourt").foregroundStyle(.indigo)\n                        }\n                    }\n                }\n\n                Section("Personal occasions") {
                     NavigationLink {
                         BirthdayHolidayView()
                     } label: {
