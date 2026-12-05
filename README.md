@@ -1,2 +1,87 @@
-# AI_Smart_Keyboard_PRO_MAX_PLUS
-AI Smart Keyboard PRO MAX PLUS
+# AI Smart Keyboard PRO MAX PLUS
+
+Native iPhone companion app and custom keyboard extension.
+
+## Project structure
+
+- `AIKeyboardApp/` — SwiftUI companion app and tab navigation.
+- `AIKeyboardApp/Calendar/` — Apple Calendar connection, EventKit permission handling, event reading, and event creation.
+- `AIKeyboardApp/Features/` — feature hub plus saved birthday/holiday occasions and annual local notifications.
+- `AIKeyboardExtension/` — custom UIKit keyboard extension for local text entry.
+- `project.yml` — XcodeGen project definition for the app and embedded keyboard extension.
+
+## Apple Calendar synchronization
+
+Calendar sync runs in the **companion app**. The keyboard extension does not request calendar permission.
+
+The Calendar tab offers:
+- **Full Access** — display events for the next 12 months and add events.
+- **Add Events Only** — add events approved by the user without reading existing events.
+- **Synchronize Now** — refresh the upcoming event list when full access is granted.
+- **Create an Apple Calendar Event** — enter a title and date/time, then save it to the iPhone's default writable calendar.
+
+On iOS 17 and later, the app uses `requestFullAccessToEvents()` and `requestWriteOnlyAccessToEvents()`. On earlier supported iOS versions, it uses the compatible `requestAccess(to: .event)` API.
+
+The app declares `NSCalendarsFullAccessUsageDescription`, `NSCalendarsWriteOnlyAccessUsageDescription`, and the older `NSCalendarsUsageDescription` in `AIKeyboardApp/Info.plist`.
+
+There is no separate Apple Calendar login. The app asks iOS for permission to access calendars already configured on the device. Permission can be changed later in iPhone Settings.
+
+## Birthday and holiday reminders
+
+The Birthday & Holiday Manager stores occasions locally on the device. When notification permission is granted, it schedules annual reminders at 9:00 AM:
+- One week before: prepare a greeting or card.
+- One day before: prepare tomorrow's message.
+- On the day: occasion reminder.
+
+The current form supports birthdays, anniversaries, holidays, graduations, reunions, and custom occasions. It does not yet import Contacts birthdays. Reading birthdays from Contacts would require a separate Contacts permission.
+
+## Build requirements
+
+A native iOS app and keyboard extension must be built, signed, and installed using **Xcode on macOS**. Render and GitHub Pages cannot install a custom keyboard on an iPhone.
+
+1. Install Xcode on a Mac.
+2. Install XcodeGen.
+3. Clone this repository.
+4. From the repository root run:
+
+   ```bash
+   xcodegen generate
+   open AISmartKeyboard.xcodeproj
+   ```
+
+5. Select the `AISmartKeyboard` scheme and an iPhone device or simulator.
+6. Set your Apple Developer Team and signing identity for both app and keyboard extension targets.
+7. Build and run the companion app on the iPhone.
+8. On iPhone, open **Settings → General → Keyboard → Keyboards → Add New Keyboard**, then select **AI Smart Keyboard**.
+
+## Implemented in this foundation
+
+- SwiftUI companion app with Home, Calendar, Keyboard Setup, and AI Studio tabs.
+- Native EventKit full-access and add-only permission flows.
+- Upcoming calendar event list for the next 12 months.
+- User-approved calendar event creation.
+- Custom keyboard extension with letter keys, shift, delete, space, return, and next-keyboard controls.
+- Keyboard setup instructions.
+- Locally saved birthday/holiday occasions.
+- Annual notification reminders with separate notification permission.
+
+## Feature roadmap — not yet connected
+
+The feature hub lists planned modules that still need their working workflows and AI service integration:
+- AI writing, spelling/grammar, rewriting, summaries, translation, and smart replies.
+- Flirt-to-message and flirt-response assistant with adjustable tone and boundaries.
+- Personalized birthday/holiday greeting generation and card creation.
+- Calligraphy, handwriting, signature, font, symbol, and theme studios.
+- AI provider configuration and secure server-side API integration.
+
+No private AI API keys are stored in this repository. The current keyboard is a local text-entry keyboard and does not require Full Access. AI/network capabilities are not yet connected.
+
+## Privacy notes
+
+- Calendar access is requested only after the user taps a Calendar connection option.
+- Add-only permission does not expose existing calendar events.
+- Contacts birthday import needs separate Contacts permission.
+- Local reminders need notification permission.
+- AI provider keys must be stored server-side, never embedded in the iOS app or keyboard extension.
+
+Repository: https://github.com/1wb1965197116-jpg/AI_Smart_Keyboard_PRO_MAX_PLUS
