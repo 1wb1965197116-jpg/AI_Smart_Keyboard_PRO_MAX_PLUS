@@ -199,3 +199,8 @@ Before applying PDF form-field values or OCR text overlays, the app attempts to 
 - The Document History section displays the saved-document count and supports case-insensitive title search.
 - Search results remain sorted newest-first, with existing Open and swipe-to-Delete actions preserved.
 - A clear no-results message appears when a search has no matches.
+
+
+### Share Saved History PDFs
+- Each available saved PDF in Document History has a Share action using the iPhone share sheet.
+- Sharing uses the saved file directly; it does not delete or overwrite the archived copy.
