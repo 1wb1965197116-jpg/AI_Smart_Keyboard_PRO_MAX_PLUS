@@ -244,7 +244,11 @@ struct DocumentToolsView: View {
         }
         .fileImporter(isPresented: $isImportingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
             switch result {
-            case .success(let url):
+            case .success(let urls):
+                guard let url = urls.first else {
+                    pdfStatus = "No PDF was selected."
+                    return
+                }
                 fillPDFForm(at: url)
             case .failure(let error):
                 pdfStatus = "Could not open the selected PDF: \(error.localizedDescription)"
