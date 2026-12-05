@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct SportsReplyAssistantView: View {
-    @AppStorage("aiBackendBaseURL") private var backendBaseURL = ""
+    @AppStorage("aiBackendBaseURL") private var backendBaseURL = "https://ai-smart-keyboard-api.onrender.com"
     @State private var incomingMessage = ""
     @State private var tone = "Friendly"
     @State private var selectedReply = 0
