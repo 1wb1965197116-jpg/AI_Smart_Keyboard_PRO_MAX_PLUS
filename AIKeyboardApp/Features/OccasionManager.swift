@@ -23,9 +23,7 @@ final class OccasionManager: ObservableObject {
         load()
         refreshFloatingHolidayDates()
         refreshNotificationStatus()
-        for item in occasions {
-            scheduleNotifications(for: item)
-        }
+        rescheduleAllNotifications()
     }
 
     func load() {
@@ -43,7 +41,7 @@ final class OccasionManager: ObservableObject {
         let item = OccasionItem(title: cleanTitle, date: date, category: category)
         occasions.append(item)
         save()
-        scheduleNotifications(for: item)
+        rescheduleAllNotifications()
     }
 
     func addCommonUSHolidays(for year: Int = Calendar.current.component(.year, from: Date())) -> Int {
@@ -119,7 +117,10 @@ final class OccasionManager: ObservableObject {
                 added += 1
             }
         }
-        if added > 0 { save() }
+        if added > 0 {
+            save()
+            rescheduleAllNotifications()
+        }
         return added
     }
 
@@ -195,11 +196,8 @@ final class OccasionManager: ObservableObject {
 
         occasions = updatedItems
         save()
-        for item in updatedItems where item.sourceIdentifier != nil {
-            if let identifier = item.sourceIdentifier,
-               !existingIdentifiers.contains(identifier) {
-                scheduleNotifications(for: item)
-            }
+        if imported > 0 {
+            rescheduleAllNotifications()
         }
         return imported
     }
@@ -208,11 +206,11 @@ final class OccasionManager: ObservableObject {
         occasions.removeAll { $0.id == item.id }
         save()
         center.getPendingNotificationRequests { [center] requests in
-            let identifiers = requests
-                .map(\.identifier)
+            let identifiers = requests.map(\.identifier)
                 .filter { $0.hasPrefix(item.id.uuidString + ".") }
             center.removePendingNotificationRequests(withIdentifiers: identifiers)
         }
+        rescheduleAllNotifications()
     }
 
     func requestReminderPermission() async {
@@ -220,9 +218,7 @@ final class OccasionManager: ObservableObject {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             notificationStatus = granted ? "Notifications allowed" : "Notifications not allowed"
             if granted {
-                for item in occasions {
-                    scheduleNotifications(for: item)
-                }
+                rescheduleAllNotifications()
             }
         } catch {
             notificationStatus = "Notification permission error: \(error.localizedDescription)"
@@ -333,6 +329,51 @@ final class OccasionManager: ObservableObject {
             return nthWeekday(month: 11, weekday: 5, occurrence: 4)
         default:
             return nil
+        }
+    }
+
+    private func nextOccurrenceSortDate(for item: OccasionItem) -> Date {
+        let calendar = Calendar.current
+        let now = Date()
+        let year = calendar.component(.year, from: now)
+        if let movable = floatingHolidayDate(named: item.title, year: year) {
+            return movable >= calendar.startOfDay(for: now)
+                ? movable
+                : (floatingHolidayDate(named: item.title, year: year + 1) ?? movable)
+        }
+        let parts = calendar.dateComponents([.month, .day], from: item.date)
+        var candidate = DateComponents()
+        candidate.year = year
+        candidate.month = parts.month
+        candidate.day = parts.day
+        if let thisYear = calendar.date(from: candidate),
+           thisYear >= calendar.startOfDay(for: now) {
+            return thisYear
+        }
+        candidate.year = year + 1
+        return calendar.date(from: candidate) ?? item.date
+    }
+
+    // iOS limits the number of pending local notifications. Three alerts per
+    // occasion means 21 occasions use at most 63 pending requests.
+    private func rescheduleAllNotifications() {
+        let selected = occasions
+            .sorted { nextOccurrenceSortDate(for: $0) < nextOccurrenceSortDate(for: $1) }
+            .prefix(21)
+        let itemsToSchedule = Array(selected)
+
+        center.getPendingNotificationRequests { [weak self] requests in
+            Task { @MainActor in
+                guard let self else { return }
+                let prefixes = self.occasions.map { $0.id.uuidString + "." }
+                let identifiers = requests.map(\.identifier).filter { identifier in
+                    prefixes.contains { identifier.hasPrefix($0) }
+                }
+                self.center.removePendingNotificationRequests(withIdentifiers: identifiers)
+                for item in itemsToSchedule {
+                    self.scheduleNotifications(for: item)
+                }
+            }
         }
     }
 
