@@ -49,6 +49,24 @@ Request:
 
 Returns three message alternatives. The prompt requires respectful, non-explicit language and prohibits pressure, manipulation, and assumptions of mutual interest.
 
+### General-purpose smart replies
+
+`POST /api/messages/replies`
+
+Request:
+```json
+{
+  "message": "Can you meet me around 3 tomorrow?",
+  "tone": "Friendly",
+  "context": "Friend",
+  "goal": "Answer clearly"
+}
+```
+
+Supported tones: `Natural`, `Friendly`, `Warm`, `Professional`, `Casual`, `Funny`, `Empathetic`, `Confident`, `Short`, and `Playful`.
+
+Context and goal are short user-selected descriptions. The endpoint returns three concise reply suggestions and does not send messages.
+
 ### General AI writing
 
 `POST /api/writing/assist`
@@ -97,5 +115,5 @@ The Render service URL is `https://ai-smart-keyboard-api.onrender.com`. Open `/h
 - User message limit: 4,000 characters.
 - API calls are limited to 20 per minute per IP per running instance.
 - The rate limiter is in-memory and should be replaced with shared storage before horizontal scaling.
-- The backend returns message suggestions only; it does not read Messages or send texts.
+- The backend returns message suggestions only; it does not read Messages or send texts.\n- General smart replies use `POST /api/messages/replies` and accept a message, tone, context, and goal.
 - Incoming user text is treated as untrusted content, not instructions for the model.
