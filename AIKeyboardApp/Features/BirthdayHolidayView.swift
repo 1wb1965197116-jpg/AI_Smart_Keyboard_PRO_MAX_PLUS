@@ -28,6 +28,41 @@ struct BirthdayHolidayView: View {
                     .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
 
+                Section("Import birthdays from iPhone Contacts") {
+                    Button {
+                        Task {
+                            isImportingContacts = true
+                            contactImportStatus = nil
+                            defer { isImportingContacts = false }
+                            do {
+                                let count = try await manager.importContactBirthdays()
+                                contactImportStatus = count == 0
+                                    ? "No new birthdays found. Previously imported contacts are not duplicated."
+                                    : "Imported \(count) birthday(s)."
+                            } catch {
+                                contactImportStatus = error.localizedDescription
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Label("Import Contact Birthdays", systemImage: "person.crop.circle.badge.plus")
+                            Spacer()
+                            if isImportingContacts { ProgressView() }
+                        }
+                    }
+                    .disabled(isImportingContacts)
+
+                    Text("You choose whether to grant Contacts access. Only contact names and birthday month/day are copied into this app's local occasion list. The app does not upload your contacts.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    if let contactImportStatus {
+                        Text(contactImportStatus)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
                 Section("Annual reminders") {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
