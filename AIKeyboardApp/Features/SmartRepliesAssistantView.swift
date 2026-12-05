@@ -73,7 +73,8 @@ struct SmartRepliesAssistantView: View {
 
             if !replies.isEmpty {
                 Section("Your reply suggestions") {
-                    ForEach(Array(replies.enumerated()), id: \.offset) { index, reply in
+                    ForEach(replies.indices, id: \.self) { index in
+                        let reply = replies[index]
                         VStack(alignment: .leading, spacing: 10) {
                             Text("OPTION \(index + 1)")
                                 .font(.caption2.weight(.semibold))
