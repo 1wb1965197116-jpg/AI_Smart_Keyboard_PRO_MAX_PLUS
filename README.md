@@ -177,3 +177,7 @@ Interactive PDF AutoFill now checks a recognized text field before inserting a s
 ## OCR confidence and duplicate-field safeguards
 
 Scanned-PDF OCR now ignores text observations below a 0.55 recognition-confidence threshold. It also inserts a recognized profile field at most once per PDF page, avoiding repeated overlays when OCR detects the same label more than once. OCR remains on-device using Apple Vision. As with all scan-based AutoFill, verify every inserted value and its position before signing or sharing the document.
+
+## Preserve untouched source PDFs
+
+Before applying PDF form-field values or OCR text overlays, the app attempts to copy the untouched source PDF into the on-device Document History as a separate “Original” record. The AutoFilled result is saved separately. Reopening a PDF already stored in Document History does not create another original copy. If the original cannot be archived, the result status reports that limitation. This preserves a clean source for comparison and recovery.
