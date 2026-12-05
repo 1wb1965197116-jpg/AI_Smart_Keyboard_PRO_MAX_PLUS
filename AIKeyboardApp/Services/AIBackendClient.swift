@@ -39,8 +39,12 @@ enum AIBackendClient {
     ) async throws -> [String] {
         let trimmedBase = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard var components = URLComponents(string: trimmedBase),
-              components.scheme == "https" || components.scheme == "http",
-              components.host != nil else {
+              let host = components.host else {
+            throw AIBackendError.invalidBaseURL
+        }
+        let isSecureTransport = components.scheme == "https"
+            || (components.scheme == "http" && ["localhost", "127.0.0.1"].contains(host))
+        guard isSecureTransport else {
             throw AIBackendError.invalidBaseURL
         }
 
