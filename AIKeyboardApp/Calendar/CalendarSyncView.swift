@@ -51,11 +51,19 @@ struct CalendarSyncView: View {
                         if manager.isLoading {
                             ProgressView("Loading calendar…")
                         } else if manager.events.isEmpty {
-                            ContentUnavailableView(
-                                "No upcoming events",
-                                systemImage: "calendar",
-                                description: Text("No events were found in the next 12 months.")
-                            )
+                            VStack(spacing: 10) {
+                                Image(systemName: "calendar")
+                                    .font(.largeTitle)
+                                    .foregroundStyle(.secondary)
+                                Text("No upcoming events")
+                                    .font(.headline)
+                                Text("No events were found in the next 12 months.")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
                         } else {
                             ForEach(manager.events, id: \.eventIdentifier) { event in
                                 VStack(alignment: .leading, spacing: 5) {
