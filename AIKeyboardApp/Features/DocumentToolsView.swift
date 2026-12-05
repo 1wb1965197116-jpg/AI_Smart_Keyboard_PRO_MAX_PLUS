@@ -508,7 +508,13 @@ struct DocumentToolsView: View {
                                     .foregroundStyle(.secondary)
                             }
                             TextField("Review or correct this value", text: $item.value)
-                                .textInputAutocapitalization(.words)
+                                .textInputAutocapitalization(item.id == "EMAIL" || item.id == "WEBSITE" ? .never : .words)
+                                .keyboardType(
+                                    item.id == "EMAIL" ? .emailAddress :
+                                    item.id == "PHONE" ? .phonePad :
+                                    item.id == "WEBSITE" ? .URL :
+                                    item.id == "POSTAL_CODE" ? .numbersAndPunctuation : .default
+                                )
                                 .autocorrectionDisabled(item.id == "EMAIL" || item.id == "WEBSITE")
                             Toggle("Approve this field", isOn: $item.isApproved)
                                 .disabled(item.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
