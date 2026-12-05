@@ -1,0 +1,77 @@
+import SwiftUI
+
+struct BirthdayHolidayView: View {
+    @StateObject private var manager = OccasionManager()
+    @State private var title = ""
+    @State private var date = Date()
+    @State private var category = "Birthday"
+
+    private let categories = ["Birthday", "Anniversary", "Holiday", "Graduation", "Reunion", "Custom occasion"]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Add a birthday or occasion") {
+                    TextField("Person's name or occasion", text: $title)
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    Picker("Type", selection: $category) {
+                        ForEach(categories, id: \.self) { value in
+                            Text(value)
+                        }
+                    }
+                    Button {
+                        manager.add(title: title, date: date, category: category)
+                        title = ""
+                    } label: {
+                        Label("Save Occasion", systemImage: "plus.circle.fill")
+                    }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                Section("Annual reminders") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Notification permission")
+                            Text(manager.notificationStatus)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Enable") {
+                            Task { await manager.requestReminderPermission() }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    Text("When notifications are allowed, the app schedules yearly reminders at 9:00 AM: one week before, one day before, and on the occasion date.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Saved occasions") {
+                    if manager.occasions.isEmpty {
+                        Text("No birthdays or occasions saved yet.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(manager.occasions) { item in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(item.title).font(.headline)
+                                Text("\(item.category) • \(item.date.formatted(date: .abbreviated, time: .omitted))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    manager.delete(item)
+                                } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Birthdays & Holidays")
+            .onAppear { manager.refreshNotificationStatus() }
+        }
+    }
+}
