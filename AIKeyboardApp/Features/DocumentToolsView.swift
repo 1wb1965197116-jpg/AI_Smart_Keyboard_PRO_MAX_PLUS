@@ -1063,8 +1063,13 @@ struct DocumentToolsView: View {
     private func fillDocument() {
         if hasProfileData { saveProfile() }
         let today = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .none)
-        let proposals: [(String, String, String)] = [
+        let nameParts = profile.fullName.split(whereSeparator: { $0.isWhitespace })
+        let firstName = nameParts.first.map(String.init) ?? ""
+        let lastName = nameParts.count > 1 ? String(nameParts.last!) : ""
+        let proposals: [(String, String, String, String)] = [
             ("FULL_NAME", "Full legal name", profile.fullName, "Saved profile"),
+            ("FIRST_NAME", "First / given name", firstName, "Derived from saved full name"),
+            ("LAST_NAME", "Last / family name", lastName, "Derived from saved full name"),
             ("PREFERRED_NAME", "Preferred name", profile.preferredName, "Saved profile"),
             ("EMAIL", "Email", profile.email, "Saved profile"),
             ("PHONE", "Phone", profile.phone, "Saved profile"),
@@ -1099,6 +1104,8 @@ struct DocumentToolsView: View {
 
         let labels: [String: String] = [
             "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|legal\\s+name|name",
+            "FIRST_NAME": "(?:applicant\\s+)?(?:first|given)\\s+name|forename",
+            "LAST_NAME": "(?:applicant\\s+)?(?:last|family)\\s+name|surname",
             "PREFERRED_NAME": "preferred\\s+name",
             "EMAIL": "e-?mail(?:\\s+address)?",
             "PHONE": "phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number",
@@ -1135,6 +1142,8 @@ struct DocumentToolsView: View {
         // Match a complete label line only when its value area is blank.
         let labelPatterns: [String: String] = [
             "FULL_NAME": "full\\s+legal\\s+name|full\\s+name|applicant\\s+name|legal\\s+name|name",
+            "FIRST_NAME": "(?:applicant\\s+)?(?:first|given)\\s+name|forename",
+            "LAST_NAME": "(?:applicant\\s+)?(?:last|family)\\s+name|surname",
             "PREFERRED_NAME": "preferred\\s+name",
             "EMAIL": "e-?mail(?:\\s+address)?",
             "PHONE": "phone(?:\\s+number)?|telephone|mobile(?:\\s+phone)?|cell(?:\\s+phone)?|contact\\s+number",
@@ -1255,7 +1264,7 @@ struct DocumentToolsView: View {
         let today = todayFormatter.string(from: Date())
         let nameParts = profile.fullName.split(whereSeparator: { $0.isWhitespace })
         let firstName = nameParts.first.map(String.init) ?? ""
-        let lastName = nameParts.dropFirst().joined(separator: " ")
+        let lastName = nameParts.count > 1 ? String(nameParts.last!) : ""
         let values: [String: String] = [
             "fullname": profile.fullName, "name": profile.fullName,
             "applicantname": profile.fullName, "legalname": profile.fullName,
@@ -1534,8 +1543,8 @@ struct DocumentToolsView: View {
         let value = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
         let patterns: [(String, String)] = [
             ("fullname", "^\\s*(full\\s+(legal\\s+)?name|applicant\\s+name|legal\\s+name)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,}|\\[.*\\])?\\s*$"),
-            ("firstname", "^\\s*(first|given)\\s+name\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
-            ("lastname", "^\\s*(last\\s+name|family\\s+name|surname)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("firstname", "^\\s*((applicant\\s+)?(first|given)\\s+name|forename)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("lastname", "^\\s*((applicant\\s+)?(last|family)\\s+name|surname)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("preferredname", "^\\s*preferred\\s+name\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("email", "^\\s*e-?mail(\\s+address)?\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("phone", "^\\s*(phone(\\s+number)?|telephone|mobile(\\s+number)?|cell(\\s+phone)?|home\\s+phone|work\\s+phone)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
