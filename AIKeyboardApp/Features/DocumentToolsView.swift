@@ -107,6 +107,8 @@ struct DocumentToolsView: View {
     @State private var capturedScanImage: UIImage?
     @State private var capturedScanPageCount = 0
     @State private var generatedPDFURL: URL?
+    @State private var pdfReviewURL: URL?
+    @State private var isShowingPDFReview = false
     @State private var pdfStatus: String?
     @State private var isPlacingPDFSignature = false
     @State private var selectedSignaturePage = 0
@@ -146,6 +148,20 @@ struct DocumentToolsView: View {
         .navigationTitle("Document Tools")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: loadSavedData)
+        .sheet(isPresented: $isShowingPDFReview) {
+            if let pdfReviewURL {
+                NavigationStack {
+                    PDFReviewPreviewView(url: pdfReviewURL)
+                        .navigationTitle("Review PDF")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { isShowingPDFReview = false }
+                            }
+                        }
+                }
+            }
+        }
     }
 
     private var profileScreen: some View {
@@ -290,6 +306,12 @@ struct DocumentToolsView: View {
                         saveCurrentPDFToHistory()
                     } label: {
                         Label("Save to Document History", systemImage: "archivebox")
+                    }
+                    Button {
+                        pdfReviewURL = generatedPDFURL
+                        isShowingPDFReview = true
+                    } label: {
+                        Label("Preview and Review PDF", systemImage: "doc.text.magnifyingglass")
                     }
                     ShareLink(item: generatedPDFURL, preview: SharePreview(generatedPDFURL.lastPathComponent)) {
                         Label("Share AutoFilled PDF", systemImage: "square.and.arrow.up")
@@ -1409,6 +1431,28 @@ private struct PDFSignaturePlacementView: UIViewRepresentable {
                 y: min(max((bounds.maxY - pagePoint.y) / bounds.height, 0), 1)
             )
             onTap(document.index(for: page), normalized)
+        }
+    }
+}
+
+
+private struct PDFReviewPreviewView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.displayBox = .mediaBox
+        view.backgroundColor = .secondarySystemBackground
+        view.document = PDFDocument(url: url)
+        return view
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {
+        if uiView.document?.documentURL != url {
+            uiView.document = PDFDocument(url: url)
         }
     }
 }
