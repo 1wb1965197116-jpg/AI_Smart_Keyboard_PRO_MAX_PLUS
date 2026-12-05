@@ -97,6 +97,7 @@ struct DocumentToolsView: View {
     @AppStorage("documentHistoryJSON") private var documentHistoryJSON = "[]"
 
     @State private var documentHistory: [SavedDocumentRecord] = []
+    @State private var documentHistorySearchText = ""
     @State private var documentName = ""
     @State private var signatureProfiles: [SavedSignatureProfile] = []
     @State private var signatureProfileName = "My Signature"
@@ -330,21 +331,30 @@ struct DocumentToolsView: View {
             }
 
             if !documentHistory.isEmpty {
-                Section("Document history") {
-                    ForEach(documentHistory.sorted(by: { $0.modifiedAt > $1.modifiedAt })) { item in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).font(.body)
-                                Text(item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption).foregroundStyle(.secondary)
+                Section("Document history (\\(documentHistory.count))") {
+                    TextField("Search saved documents", text: $documentHistorySearchText)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if filteredDocumentHistory.isEmpty {
+                        Text("No saved documents match ‘\\(documentHistorySearchText)’.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(filteredDocumentHistory) { item in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.title).font(.body)
+                                    Text(item.modifiedAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Open") { reopenDocument(item) }
+                                    .buttonStyle(.bordered)
                             }
-                            Spacer()
-                            Button("Open") { reopenDocument(item) }
-                                .buttonStyle(.bordered)
-                        }
-                        .swipeActions {
-                            Button(role: .destructive) { deleteDocument(item) } label: {
-                                Label("Delete", systemImage: "trash")
+                            .swipeActions {
+                                Button(role: .destructive) { deleteDocument(item) } label: {
+                                    Label("Delete", systemImage: "trash")
+                                }
                             }
                         }
                     }
@@ -833,6 +843,13 @@ struct DocumentToolsView: View {
         }
         persistSignatureProfiles()
         statusMessage = "Deleted signature profile ‘\(removedName)’. Other saved profiles are unchanged."
+    }
+
+    private var filteredDocumentHistory: [SavedDocumentRecord] {
+        let ordered = documentHistory.sorted { $0.modifiedAt > $1.modifiedAt }
+        let query = documentHistorySearchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return ordered }
+        return ordered.filter { $0.title.localizedCaseInsensitiveContains(query) }
     }
 
     private var historyDirectory: URL {
