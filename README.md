@@ -52,7 +52,7 @@ The AI Studio includes a working assistant screen for:
 
 The backend instructions require respectful, non-explicit wording and prohibit pressure, manipulation, and assumptions of mutual interest. The assistant never reads the Messages inbox or sends messages automatically.
 
-## Secure AI backend
+## AI Writer\n\nThe AI Writer supports four tasks: write a new message from instructions, rewrite existing text, proofread grammar/spelling/punctuation, and summarize. Users can choose Natural, Professional, Friendly, Concise, Persuasive, or Warm tone. The user reviews and shares the result; the app does not send messages automatically.\n\n## Secure AI backend
 
 The existing Render service is:
 
@@ -63,7 +63,7 @@ The existing Render service is:
 Endpoints:
 - `GET /health` — reports service health, model name, and whether an API key is configured; it never returns the key.
 - `POST /api/sports/replies` — returns sports reply suggestions.
-- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.
+- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.\n- `POST /api/writing/assist` — writes, rewrites, proofreads, or summarizes text.
 
 The iPhone app uses the HTTPS backend URL. The OpenAI key must remain in Render's private environment variables as `OPENAI_API_KEY`; never place it in Swift source, the app, or GitHub. The backend uses `OPENAI_MODEL` if set, otherwise its configured default.
 
@@ -102,7 +102,7 @@ The project deployment target is iOS 16.0.
 - Automatic live sports schedules and scores need a licensed data provider.
 - The sports card composer currently shares formatted text; exportable image cards are future work.
 - Birthday import from Contacts needs separate permission and implementation.
-- AI Writer, translation, grammar/rewrite tools, and the remaining creative studios still need their individual workflows and backend endpoints.
+- Translation and the remaining creative studios still need their individual workflows and backend endpoints.
 - The custom keyboard is a basic local text-entry foundation; AI actions inside the keyboard, symbol layouts, and advanced keyboard controls remain future work.
 - A Mac with Xcode and Apple signing is required for device installation.
 
