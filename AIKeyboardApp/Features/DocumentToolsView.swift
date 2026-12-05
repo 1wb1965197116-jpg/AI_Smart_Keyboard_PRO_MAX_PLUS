@@ -66,12 +66,22 @@ private struct SignatureStroke: Codable {
     var points: [SignaturePoint]
 }
 
+private struct SavedSignatureProfile: Codable, Identifiable {
+    var id: String
+    var name: String
+    var strokes: [SignatureStroke]
+}
+
 struct DocumentToolsView: View {
     @State private var profileJSON = ""
     @AppStorage("documentTypedSignature") private var savedSignature = ""
     @AppStorage("documentSignatureFont") private var savedSignatureFont = "SnellRoundhand"
     @AppStorage("documentSignatureDrawingJSON") private var savedDrawingJSON = "[]"
+    @AppStorage("documentSignatureProfilesJSON") private var signatureProfilesJSON = "[]"
 
+    @State private var signatureProfiles: [SavedSignatureProfile] = []
+    @State private var signatureProfileName = "My Signature"
+    @State private var selectedSignatureProfileID = ""
     @State private var profile = AutofillProfile()
     @State private var documentText = ""
     @State private var completedDocument = ""
@@ -338,7 +348,7 @@ struct DocumentToolsView: View {
                             } label: {
                                 Label("Apply Signature and Prepare PDF", systemImage: "checkmark.seal")
                             }
-                            .disabled(savedDrawingJSON == "[]")
+                            .disabled(selectedHandwrittenStrokes.isEmpty)
                         }
                         Button("Cancel Signature Placement") {
                             isPlacingPDFSignature = false
@@ -488,7 +498,33 @@ struct DocumentToolsView: View {
                         Label("Share Signature Image", systemImage: "square.and.arrow.up")
                     }
                 }
-                Text("The drawn signature is exported as an image to Photos so you can insert it into compatible PDF, Word, and signing apps. Review the image before using it on a legal or financial document.")
+
+                TextField("Name this signature profile", text: $signatureProfileName)
+                    .textInputAutocapitalization(.words)
+                Button {
+                    saveNamedSignatureProfile()
+                } label: {
+                    Label("Save Named Signature Profile", systemImage: "person.crop.rectangle.badge.plus")
+                }
+                .disabled(strokes.isEmpty && activeStroke.isEmpty)
+
+                if !signatureProfiles.isEmpty {
+                    Picker("Saved signature", selection: $selectedSignatureProfileID) {
+                        ForEach(signatureProfiles) { item in
+                            Text(item.name).tag(item.id)
+                        }
+                    }
+                    if let selected = signatureProfiles.first(where: { $0.id == selectedSignatureProfileID }) {
+                        Text("Selected: \\(selected.name)")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        Button("Delete Selected Signature Profile", role: .destructive) {
+                            deleteSelectedSignatureProfile()
+                        }
+                    }
+                }
+
+                Text("Named profiles stay on this iPhone and can be selected when placing a signature on a PDF. The legacy saved drawing is retained for compatibility. A drawn signature is an image, not a cryptographic or identity-verified digital signature. Review it before using it on a legal or financial document.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -537,6 +573,77 @@ struct DocumentToolsView: View {
            let decoded = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
             strokes = decoded
         }
+        if let data = signatureProfilesJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([SavedSignatureProfile].self, from: data) {
+            signatureProfiles = decoded
+        }
+        if signatureProfiles.isEmpty,
+           let data = savedDrawingJSON.data(using: .utf8),
+           let legacyStrokes = try? JSONDecoder().decode([SignatureStroke].self, from: data),
+           !legacyStrokes.isEmpty {
+            let legacyProfile = SavedSignatureProfile(id: UUID().uuidString, name: "My Signature", strokes: legacyStrokes)
+            signatureProfiles = [legacyProfile]
+            selectedSignatureProfileID = legacyProfile.id
+            persistSignatureProfiles()
+        } else if let first = signatureProfiles.first {
+            selectedSignatureProfileID = first.id
+        }
+    }
+
+    private var selectedHandwrittenStrokes: [SignatureStroke] {
+        if let selected = signatureProfiles.first(where: { $0.id == selectedSignatureProfileID }) {
+            return selected.strokes
+        }
+        if let data = savedDrawingJSON.data(using: .utf8),
+           let legacy = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
+            return legacy
+        }
+        return []
+    }
+
+    private func persistSignatureProfiles() {
+        guard let data = try? JSONEncoder().encode(signatureProfiles),
+              let value = String(data: data, encoding: .utf8) else {
+            statusMessage = "Could not save the signature profiles."
+            return
+        }
+        signatureProfilesJSON = value
+    }
+
+    private func saveNamedSignatureProfile() {
+        let name = signatureProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let allStrokes = strokes + (activeStroke.isEmpty ? [] : [SignatureStroke(points: activeStroke)])
+        guard !name.isEmpty else {
+            statusMessage = "Enter a name for this signature profile."
+            return
+        }
+        guard !allStrokes.isEmpty else {
+            statusMessage = "Draw a signature before saving a profile."
+            return
+        }
+        if let existingIndex = signatureProfiles.firstIndex(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            signatureProfiles[existingIndex].strokes = allStrokes
+            selectedSignatureProfileID = signatureProfiles[existingIndex].id
+        } else {
+            let item = SavedSignatureProfile(id: UUID().uuidString, name: name, strokes: allStrokes)
+            signatureProfiles.append(item)
+            selectedSignatureProfileID = item.id
+        }
+        if let data = try? JSONEncoder().encode(allStrokes),
+           let value = String(data: data, encoding: .utf8) {
+            savedDrawingJSON = value
+        }
+        persistSignatureProfiles()
+        statusMessage = "Signature profile ‘\\(name)’ saved on this iPhone and ready for PDF placement."
+    }
+
+    private func deleteSelectedSignatureProfile() {
+        guard let index = signatureProfiles.firstIndex(where: { $0.id == selectedSignatureProfileID }) else { return }
+        let removedName = signatureProfiles[index].name
+        signatureProfiles.remove(at: index)
+        selectedSignatureProfileID = signatureProfiles.first?.id ?? ""
+        persistSignatureProfiles()
+        statusMessage = "Deleted signature profile ‘\\(removedName)’. Other saved profiles are unchanged."
     }
 
     private func saveProfile() {
@@ -811,9 +918,8 @@ struct DocumentToolsView: View {
     }
 
     private func applyHandwrittenSignature() {
+        let savedStrokes = selectedHandwrittenStrokes
         guard hasSelectedSignaturePoint,
-              let data = savedDrawingJSON.data(using: .utf8),
-              let savedStrokes = try? JSONDecoder().decode([SignatureStroke].self, from: data),
               !savedStrokes.isEmpty,
               let sourceURL = generatedPDFURL,
               let document = PDFDocument(url: sourceURL),
