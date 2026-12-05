@@ -1,2 +1,138 @@
-# AI_Smart_Keyboard_PRO_MAX_PLUS
-AI Smart Keyboard PRO MAX PLUS
+# AI Smart Keyboard PRO MAX PLUS
+
+Native iPhone companion app, custom keyboard extension, Apple Calendar synchronization, sports reminders, and server-powered AI messaging.
+
+## Project structure
+
+- `AIKeyboardApp/` — SwiftUI companion app.
+- `AIKeyboardApp/Calendar/` — EventKit Calendar permission flow, event list, and event creation.
+- `AIKeyboardApp/Features/` — birthday/holiday manager, sports reminders, sports message cards, AI messaging, document AutoFill, and signature tools.
+- `AIKeyboardApp/Services/AIBackendClient.swift` — secure HTTPS client for the AI backend.
+- `AIKeyboardExtension/` — UIKit custom keyboard extension.
+- `backend/` — Express API; the OpenAI API key stays on the server.
+- `project.yml` — XcodeGen project definition.
+
+## Apple Calendar synchronization
+
+Calendar sync runs in the **companion app**. The keyboard extension does not request Calendar permission.
+
+The Calendar tab supports:
+- Full access to read upcoming events for the next 12 months.
+- Add-only access to create user-approved events without reading existing events.
+- Synchronize Now to refresh the event list.
+- Create an event in the iPhone's default writable calendar.
+
+On iOS 17 and later, the app uses EventKit's full-access and write-only permission APIs. Earlier supported iOS versions use the compatible event access API. There is no separate Apple Calendar login; the app asks iOS for permission to use calendars already configured on the device.
+
+## Birthdays and holidays
+
+The Birthday & Holiday Manager stores birthdays, holidays, anniversaries, graduations, reunions, and custom occasions locally. Users can optionally import birthdays from iPhone Contacts after granting Contacts permission. Imported names and birthday month/day are stored locally; contacts are not uploaded to the AI backend. One tap adds common U.S. federal and popular holidays, including fixed-date holidays and moving dates such as Easter, Memorial Day, and Thanksgiving. Fixed-date occasions use annual repeating reminders; moving holidays are recalculated for the current year when the app opens. When notifications are allowed, reminders are scheduled for 9:00 AM one week before, one day before, and on the occasion date. Users can also add other holidays and occasions manually. Saved occasions include an AI greeting composer that creates three options in a selected tone and relationship style for the user to review and share.
+
+## Sports game reminders and cards
+
+Users can save a matchup, league, game time, optional recipient notes, and a reminder lead time. The app schedules a pre-game notification and a follow-up prompt to enter the result. The message-card composer supports good-game, congratulations, friendly-rivalry, fan-hype, and respectful tones, with optional score/result and a personal note.
+
+The user reviews and shares the message through the iOS share sheet. The current app does not silently send texts or automatically read Messages.
+
+**Live score tracking is not yet connected.** It requires a sports-data provider and team/game mapping in the secure backend before automatic live/final score alerts can be enabled.
+
+## AI Sports Message Reply Assistant
+
+Paste an incoming sports message, choose a tone, and tap Generate AI Replies to request up to three AI-written responses from the backend. Local fallback templates are also available. The app does not read the Messages inbox; users paste the text themselves and approve any sharing.
+
+## General AI Smart Replies
+
+Paste any ordinary incoming message and request three reply suggestions. Choose a tone (Natural, Friendly, Warm, Professional, Casual, Funny, Empathetic, Confident, Short, or Playful), conversation context, and reply goal. The backend treats pasted content as untrusted input and does not invent facts or commitments. Users review and share a suggestion themselves; there is no background Messages access or automatic sending.
+
+## AI Flirt & Romance Assistant
+
+The AI Studio includes a working assistant screen for:
+- Composing a new flirty message from a short idea or situation.
+- Suggesting replies to a message the user pastes.
+- Seven styles: Sweet, Playful, Charming, Confident, Romantic, Witty, and Subtle.
+- Five intensity levels, from subtle to bold-but-respectful.
+- Relationship context from a new connection through a long-term relationship.
+- Three alternatives per request, with user-controlled sharing.
+
+The backend instructions require respectful, non-explicit wording and prohibit pressure, manipulation, and assumptions of mutual interest. The assistant never reads the Messages inbox or sends messages automatically.
+
+## AI Writer
+
+The AI Writer supports four tasks: write a new message from instructions, rewrite existing text, proofread grammar/spelling/punctuation, and summarize. Users can choose Natural, Professional, Friendly, Concise, Persuasive, or Warm tone. The user reviews and shares the result; the app does not send messages automatically.
+
+## Document AutoFill and Signature Studio
+
+The Document Tools screen includes three areas:
+
+- **My Details:** Save a reusable profile containing name, preferred name, email, phone, mailing address, company, job title, and website. Profile data is stored in the iPhone Keychain and is not sent to the AI backend.
+- **Document AutoFill:** Paste text from a form or document. The local AutoFill tool replaces supported placeholders such as `{{FULL_NAME}}`, `{{EMAIL}}`, and `{{PHONE}}`, and fills supported blank label lines such as `Name: ______`, `Address: ______`, `City: ______`, and `Company: ______`. It can also import interactive PDF forms and populate matching text widgets by field name. For scanned or flat PDFs, on-device Apple Vision OCR detects supported labeled lines and adds PDF text overlays, then shares the prepared PDF. OCR is limited to the first 30 pages per document. Review and correct the completed draft before sharing or using it. It can also open the iPhone document scanner to capture and crop multiple pages (up to 30), convert them into one PDF, and run the same on-device OCR AutoFill flow. Supported date fields such as Date, Date Signed, Today’s Date, Application Date, and Current Date are filled with the device’s current short date. OCR can also recognize a supported label when the blank writing line is directly beneath it, provided the scan clearly identifies that line. Interactive PDF checkbox and radio-button widgets are detected and deliberately left unchanged for the user to decide; the completion notice reports how many need review. Users can retake or rescan before sharing the filled PDF. After an AutoFilled PDF is prepared, users can open an interactive PDF preview, tap the page to choose a handwritten-signature position, and export a reviewed PDF with their saved drawing placed at that location. This is an image stamp, not a cryptographic or identity-verified digital signature.
+- **Signature Studio:** Save a typed signature in several display styles, copy it for insertion, or draw a handwritten signature and export it as an image to Photos or share it directly. The typed signature can be appended to completed document text and synchronized through the shared App Group to a quick-insert key on the custom iPhone keyboard.
+
+PDF AutoFill supports interactive PDF text fields and on-device OCR overlays for supported printed labels in scanned PDFs. OCR runs locally on the iPhone and is limited to the first 30 pages. It may miss low-quality scans, handwriting, unusual layouts, or labels that do not match the supported patterns; overlay positions are approximate and must be reviewed. It does not yet edit Word files. A recognized Signature field can receive the saved typed signature name. Users can manually place their saved handwritten-signature image in a PDF using the tap-to-position preview; this is an image stamp, not cryptographic signing or identity verification. Users must review every filled field and apply legally required signatures themselves. The keyboard's signature quick-insert button requires the keyboard's iOS **Allow Full Access** setting and the App Group entitlement to be enabled for the same Apple Developer team. The keyboard feature uses the shared container to retrieve the saved signature; the current keyboard code does not send text to a network service. Do not save Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers in the reusable profile.
+
+## Secure AI backend
+
+The existing Render service is:
+
+- Base URL: `https://ai-smart-keyboard-api.onrender.com`
+- Health endpoint: `https://ai-smart-keyboard-api.onrender.com/health`
+- Dashboard: `https://dashboard.render.com/web/srv-dc9mhsh7lnhs7392tq9g`
+
+Endpoints:
+- `GET /health` — reports service health, model name, and whether an API key is configured; it never returns the key.
+- `POST /api/sports/replies` — returns sports reply suggestions.
+- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.
+- `POST /api/writing/assist` — writes, rewrites, proofreads, or summarizes text.
+- `POST /api/messages/replies` — returns three general-purpose message reply suggestions.
+- `POST /api/occasions/greetings` — creates three birthday, holiday, and special-occasion greeting options.
+
+The iPhone app uses the HTTPS backend URL. The OpenAI key must remain in Render's private environment variables as `OPENAI_API_KEY`; never place it in Swift source, the app, or GitHub. The backend uses `OPENAI_MODEL` if set, otherwise its configured default.
+
+### Check the key configuration
+
+Open the health URL above. The response should include:
+- `"ok": true`
+- `"aiConfigured": true`
+
+If `aiConfigured` is false, check that the Render variable is named exactly `OPENAI_API_KEY`, save it, and wait for the service to finish redeploying. Do not share the key in chat.
+
+### Backend limits
+
+- User text is limited to 4,000 characters.
+- Only supported tones, contexts, and intensity values are accepted.
+- A basic per-IP in-memory limit allows 20 API requests per minute per running instance; use a shared store before scaling horizontally.
+- The API returns suggestions only. It does not send texts.
+
+## Native iPhone build and installation
+
+A custom iOS keyboard extension must be built, signed, and installed with **Xcode on macOS**. GitHub and Render host the source/backend but cannot install the keyboard on the iPhone.
+
+1. Install Xcode and XcodeGen on a Mac.
+2. Clone this repository.
+3. From the repository root run `xcodegen generate`.
+4. Open `AISmartKeyboard.xcodeproj`.
+5. Select the `AISmartKeyboard` scheme and an iPhone device or simulator.
+6. Set your Apple Developer Team for both the app and keyboard extension targets.
+7. Build and run the companion app.
+8. On iPhone, open Settings → General → Keyboard → Keyboards → Add New Keyboard and select AI Smart Keyboard.
+
+The project deployment target is iOS 16.0.
+
+## Current limitations / next integrations
+
+- Automatic live sports schedules and scores need a licensed data provider.
+- The sports card composer currently shares formatted text; exportable image cards are future work.
+- Contacts birthday import is opt-in and requires Contacts permission; the user must also enable notification permission for reminders.
+- Translation and the remaining creative studios still need their individual workflows and backend endpoints.
+- The custom keyboard is a basic local text-entry foundation; AI actions inside the keyboard, symbol layouts, and advanced keyboard controls remain future work.
+- A Mac with Xcode and Apple signing is required for device installation.
+
+## Privacy
+
+- Calendar permission is requested only by the companion app after the user initiates connection.
+- Add-only Calendar permission does not expose existing events.
+- AI requests are sent only after the user taps the relevant generate button.
+- API keys stay server-side.
+- Users review and approve any message they choose to share.
+
+Repository: https://github.com/1wb1965197116-jpg/AI_Smart_Keyboard_PRO_MAX_PLUS

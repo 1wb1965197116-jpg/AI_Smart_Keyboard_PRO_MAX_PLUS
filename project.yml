@@ -1,0 +1,61 @@
+name: AISmartKeyboard
+options:
+  bundleIdPrefix: com.bhrservices
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  AISmartKeyboard:
+    type: application
+    platform: iOS
+    sources:
+      - path: AIKeyboardApp
+    info:
+      path: AIKeyboardApp/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bhrservices.aismartkeyboard
+        PRODUCT_NAME: AI Smart Keyboard
+        PRODUCT_MODULE_NAME: AISmartKeyboardApp
+        CODE_SIGN_ENTITLEMENTS: AIKeyboardApp/AISmartKeyboard.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: "Camera access is used only when you choose to scan a paper document for on-device AutoFill or capture a visual sample."
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Photo access is used only when you choose an image for a card or design."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Photo access is used only when you choose to save your handwritten signature image to Photos."
+        INFOPLIST_KEY_NSContactsUsageDescription: "Contacts access is used only when you choose to import birthdays into your local occasion reminders."
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: AIKeyboardExtension
+        embed: true
+  AIKeyboardExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AIKeyboardExtension
+    info:
+      path: AIKeyboardExtension/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bhrservices.aismartkeyboard.keyboard
+        PRODUCT_NAME: AI Smart Keyboard
+        PRODUCT_MODULE_NAME: AIKeyboardExtension
+        CODE_SIGN_ENTITLEMENTS: AIKeyboardExtension/AIKeyboardExtension.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+schemes:
+  AISmartKeyboard:
+    build:
+      targets:
+        AISmartKeyboard: all
+        AIKeyboardExtension: all
+    run:
+      config: Debug

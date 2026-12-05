@@ -1,0 +1,1032 @@
+import SwiftUI
+import UIKit
+import Security
+import PDFKit
+import UniformTypeIdentifiers
+import Vision
+import VisionKit
+
+private enum LocalSecureStore {
+    static func save(_ value: String, key: String) -> Bool {
+        guard let data = value.data(using: .utf8) else { return false }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+        var item = query
+        item[kSecValueData as String] = data
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+
+    static func load(key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let data = result as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrAccount as String: key
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
+
+private struct AutofillProfile: Codable {
+    var fullName = ""
+    var preferredName = ""
+    var email = ""
+    var phone = ""
+    var addressLine1 = ""
+    var addressLine2 = ""
+    var city = ""
+    var state = ""
+    var postalCode = ""
+    var company = ""
+    var jobTitle = ""
+    var website = ""
+}
+
+private struct SignaturePoint: Codable {
+    var x: Double
+    var y: Double
+}
+
+private struct SignatureStroke: Codable {
+    var points: [SignaturePoint]
+}
+
+struct DocumentToolsView: View {
+    @State private var profileJSON = ""
+    @AppStorage("documentTypedSignature") private var savedSignature = ""
+    @AppStorage("documentSignatureFont") private var savedSignatureFont = "SnellRoundhand"
+    @AppStorage("documentSignatureDrawingJSON") private var savedDrawingJSON = "[]"
+
+    @State private var profile = AutofillProfile()
+    @State private var documentText = ""
+    @State private var completedDocument = ""
+    @State private var activeTab = "AutoFill"
+    @State private var strokes: [SignatureStroke] = []
+    @State private var activeStroke: [SignaturePoint] = []
+    @State private var signatureInput = ""
+    @State private var signatureFont = "SnellRoundhand"
+    @State private var statusMessage: String?
+    @State private var exportedSignatureImage: Image?
+    @State private var isImportingPDF = false
+    @State private var isShowingCameraScanner = false
+    @State private var capturedScanImage: UIImage?
+    @State private var capturedScanPageCount = 0
+    @State private var generatedPDFURL: URL?
+    @State private var pdfStatus: String?
+    @State private var isPlacingPDFSignature = false
+    @State private var selectedSignaturePage = 0
+    @State private var selectedSignaturePoint = CGPoint(x: 0.5, y: 0.5)
+    @State private var hasSelectedSignaturePoint = false
+
+    private let signatureFonts = [
+        ("SnellRoundhand", "Handwritten"),
+        ("Zapfino", "Calligraphic"),
+        ("Georgia-Italic", "Classic"),
+        ("AvenirNext-Italic", "Modern")
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Document tools", selection: $activeTab) {
+                Text("AutoFill").tag("AutoFill")
+                Text("Signature").tag("Signature")
+                Text("My Details").tag("My Details")
+            }
+            .pickerStyle(.segmented)
+            .padding()
+
+            if activeTab == "AutoFill" {
+                autofillScreen
+            } else if activeTab == "Signature" {
+                signatureScreen
+            } else {
+                profileScreen
+            }
+        }
+        .navigationTitle("Document Tools")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadSavedData)
+    }
+
+    private var profileScreen: some View {
+        Form {
+            Section("Personal details") {
+                profileField("Full legal name", value: $profile.fullName, contentType: .name)
+                profileField("Preferred name", value: $profile.preferredName)
+                profileField("Email", value: $profile.email, contentType: .emailAddress, keyboard: .emailAddress)
+                profileField("Phone", value: $profile.phone, contentType: .telephoneNumber, keyboard: .phonePad)
+            }
+
+            Section("Address") {
+                profileField("Street address", value: $profile.addressLine1, contentType: .streetAddressLine1)
+                profileField("Apartment / unit", value: $profile.addressLine2, contentType: .streetAddressLine2)
+                profileField("City", value: $profile.city)
+                profileField("State", value: $profile.state, contentType: .addressState)
+                profileField("ZIP / postal code", value: $profile.postalCode, contentType: .postalCode, keyboard: .numbersAndPunctuation)
+            }
+
+            Section("Work and business") {
+                profileField("Company / business", value: $profile.company, contentType: .organizationName)
+                profileField("Job title", value: $profile.jobTitle)
+                profileField("Website", value: $profile.website, keyboard: .URL)
+            }
+
+            Section {
+                Button {
+                    saveProfile()
+                } label: {
+                    Label("Save My Details", systemImage: "checkmark.circle.fill")
+                }
+                .disabled(!hasProfileData)
+
+                Button("Clear Saved Details", role: .destructive) {
+                    profile = AutofillProfile()
+                    profileJSON = ""
+                    statusMessage = "Saved profile details cleared from this app."
+                }
+            } footer: {
+                Text("Your reusable details are stored in the iPhone Keychain on this device and are not sent to the AI backend. Do not store Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers here.")
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var autofillScreen: some View {
+        Form {
+            Section("Paste or write a document") {
+                TextEditor(text: $documentText)
+                    .frame(minHeight: 190)
+                    .accessibilityLabel("Document text to autofill")
+                Button("Load Sample Form") {
+                    documentText = """
+                    Full Name: __________
+                    Email: __________
+                    Phone: __________
+                    Street Address: __________
+                    City: __________
+                    State: __________
+                    ZIP Code: __________
+                    Company: __________
+                    Job Title: __________
+                    """
+                    completedDocument = ""
+                    statusMessage = "Sample form loaded. Add your details under My Details, then tap AutoFill Document."
+                }
+                Text("AutoFill recognizes supported labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, and Job Title. It also replaces tokens such as {{FULL_NAME}} and {{EMAIL}}.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Scan a paper form with your camera") {
+                Button {
+                    guard VNDocumentCameraViewController.isSupported else {
+                        pdfStatus = "Document scanning is not supported on this device. Use Choose Fillable PDF to import a scan."
+                        return
+                    }
+                    isShowingCameraScanner = true
+                } label: {
+                    Label("Scan Document with Camera", systemImage: "camera.viewfinder")
+                }
+                .disabled(!VNDocumentCameraViewController.isSupported)
+
+                if let capturedScanImage {
+                    Image(uiImage: capturedScanImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 180)
+                        .frame(maxWidth: .infinity)
+                    Text("\(capturedScanPageCount) page(s) captured")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        isShowingCameraScanner = true
+                    } label: {
+                        Label("Retake Document Photo", systemImage: "arrow.counterclockwise.camera")
+                    }
+                }
+                Text("Scan and crop one or more pages with the iPhone document scanner. The app combines up to 30 pages into a PDF, then uses on-device OCR to find supported printed labels and fill them from My Details. Scans and OCR stay on this iPhone unless you choose to share the completed PDF.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section("Fill an existing PDF form") {
+                Button {
+                    isImportingPDF = true
+                } label: {
+                    Label("Choose Fillable PDF", systemImage: "doc.text.magnifyingglass")
+                }
+                if let pdfStatus {
+                    Text(pdfStatus).font(.footnote).foregroundStyle(.secondary)
+                }
+                if let generatedPDFURL {
+                    ShareLink(item: generatedPDFURL, preview: SharePreview(generatedPDFURL.lastPathComponent)) {
+                        Label("Share AutoFilled PDF", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Text("AutoFill first fills matching interactive PDF fields. If the PDF is scanned or has no form fields, it uses on-device OCR to locate supported labeled lines and add text overlays. Always review the placement.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+
+                if let generatedPDFURL {
+                    Button {
+                        isPlacingPDFSignature = true
+                        hasSelectedSignaturePoint = false
+                    } label: {
+                        Label("Place Handwritten Signature on PDF", systemImage: "signature")
+                    }
+                    if isPlacingPDFSignature {
+                        Text("Tap the PDF where the center of your signature should appear.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        PDFSignaturePlacementView(url: generatedPDFURL) { pageIndex, normalizedPoint in
+                            selectedSignaturePage = pageIndex
+                            selectedSignaturePoint = normalizedPoint
+                            hasSelectedSignaturePoint = true
+                        }
+                        .frame(height: 420)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.35)))
+                        if hasSelectedSignaturePoint {
+                            Text("Signature position selected on page \(selectedSignaturePage + 1).")
+                                .font(.footnote)
+                            Button {
+                                applyHandwrittenSignature()
+                            } label: {
+                                Label("Apply Signature and Prepare PDF", systemImage: "checkmark.seal")
+                            }
+                            .disabled(savedDrawingJSON == "[]")
+                        }
+                        Button("Cancel Signature Placement") {
+                            isPlacingPDFSignature = false
+                            hasSelectedSignaturePoint = false
+                        }
+                        .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section {
+                Button {
+                    fillDocument()
+                } label: {
+                    Label("AutoFill Document", systemImage: "wand.and.stars")
+                }
+                .disabled(documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Button {
+                    appendSignature()
+                } label: {
+                    Label("Insert Saved Signature", systemImage: "signature")
+                }
+                .disabled(savedSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !completedDocument.isEmpty {
+                Section("Review completed document") {
+                    TextEditor(text: $completedDocument)
+                        .frame(minHeight: 220)
+                    ShareLink(item: completedDocument) {
+                        Label("Share Completed Text", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        UIPasteboard.general.string = completedDocument
+                        statusMessage = "Completed document copied. Paste it into your document or form."
+                    } label: {
+                        Label("Copy Completed Document", systemImage: "doc.on.doc")
+                    }
+                }
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+        .sheet(isPresented: $isShowingCameraScanner) {
+            CameraDocumentScanner { images in
+                capturedScanImage = images.first
+                capturedScanPageCount = images.count
+                createPDFAndAutofill(from: images)
+            }
+            .ignoresSafeArea()
+        }
+        .fileImporter(isPresented: $isImportingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else {
+                    pdfStatus = "No PDF was selected."
+                    return
+                }
+                fillPDFForm(at: url)
+            case .failure(let error):
+                pdfStatus = "Could not open the selected PDF: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private var signatureScreen: some View {
+        Form {
+            Section("Typed signature") {
+                TextField("Type your full signature name", text: $signatureInput)
+                    .textInputAutocapitalization(.words)
+                Picker("Signature style", selection: $signatureFont) {
+                    ForEach(signatureFonts, id: \.0) { font in
+                        Text(font.1).tag(font.0)
+                    }
+                }
+                Text(signatureInput.isEmpty ? (savedSignature.isEmpty ? "Your signature preview" : savedSignature) : signatureInput)
+                    .font(.custom(signatureFont, size: 34))
+                    .frame(maxWidth: .infinity, minHeight: 76)
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                Button {
+                    let value = signatureInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else {
+                        statusMessage = "Enter your name before saving a signature."
+                        return
+                    }
+                    savedSignature = value
+                    savedSignatureFont = signatureFont
+                    UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                        .set(value, forKey: "keyboardSavedSignature")
+                    statusMessage = "Typed signature saved and shared with the iPhone keyboard."
+                } label: {
+                    Label("Save Typed Signature", systemImage: "checkmark.circle")
+                }
+                Button {
+                    UIPasteboard.general.string = savedSignature
+                    statusMessage = "Signature copied. Paste it into a document or message."
+                } label: {
+                    Label("Copy Saved Signature", systemImage: "doc.on.doc")
+                }
+                .disabled(savedSignature.isEmpty)
+                Button("Remove Saved Signature", role: .destructive) {
+                    savedSignature = ""
+                    signatureInput = ""
+                    UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                        .removeObject(forKey: "keyboardSavedSignature")
+                    statusMessage = "Saved signature removed from the app and keyboard."
+                }
+                .disabled(savedSignature.isEmpty)
+            }
+
+            Section("Draw a handwritten signature") {
+                SignatureDrawingCanvas(strokes: $strokes, activeStroke: $activeStroke)
+                    .frame(height: 170)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.3)))
+                HStack {
+                    Button("Undo") {
+                        if !strokes.isEmpty { strokes.removeLast() }
+                    }
+                    .disabled(strokes.isEmpty)
+                    Spacer()
+                    Button("Clear") {
+                        strokes.removeAll()
+                        activeStroke.removeAll()
+                    }
+                    .foregroundStyle(.red)
+                    Button("Clear Saved Drawing", role: .destructive) {
+                        strokes.removeAll()
+                        activeStroke.removeAll()
+                        savedDrawingJSON = "[]"
+                        statusMessage = "Saved drawing cleared from this app. The exported copy in Photos remains there until you delete it."
+                    }
+                }
+                Button {
+                    saveDrawingToPhotos()
+                } label: {
+                    Label("Save Drawing to Photos", systemImage: "square.and.arrow.down")
+                }
+                .disabled(strokes.isEmpty && activeStroke.isEmpty)
+                if let exportedSignatureImage {
+                    ShareLink(item: exportedSignatureImage, preview: SharePreview("Handwritten signature")) {
+                        Label("Share Signature Image", systemImage: "square.and.arrow.up")
+                    }
+                }
+                Text("The drawn signature is exported as an image to Photos so you can insert it into compatible PDF, Word, and signing apps. Review the image before using it on a legal or financial document.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func profileField(
+        _ title: String,
+        value: Binding<String>,
+        contentType: UITextContentType? = nil,
+        keyboard: UIKeyboardType = .default
+    ) -> some View {
+        TextField(title, text: value)
+            .textContentType(contentType)
+            .keyboardType(keyboard)
+            .textInputAutocapitalization(keyboard == .emailAddress || keyboard == .URL ? .never : .words)
+            .autocorrectionDisabled(keyboard == .emailAddress || keyboard == .URL)
+    }
+
+    private var hasProfileData: Bool {
+        let values = [
+            profile.fullName, profile.preferredName, profile.email, profile.phone,
+            profile.addressLine1, profile.addressLine2, profile.city, profile.state,
+            profile.postalCode, profile.company, profile.jobTitle, profile.website
+        ]
+        return values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private func loadSavedData() {
+        profileJSON = LocalSecureStore.load(key: "document-autofill-profile") ?? ""
+        if let data = profileJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(AutofillProfile.self, from: data) {
+            profile = decoded
+        }
+        signatureInput = savedSignature
+        signatureFont = savedSignatureFont
+        if !savedSignature.isEmpty {
+            UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")?
+                .set(savedSignature, forKey: "keyboardSavedSignature")
+        }
+        if let data = savedDrawingJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
+            strokes = decoded
+        }
+    }
+
+    private func saveProfile() {
+        guard let data = try? JSONEncoder().encode(profile),
+              let value = String(data: data, encoding: .utf8) else {
+            statusMessage = "Could not save your details."
+            return
+        }
+        guard LocalSecureStore.save(value, key: "document-autofill-profile") else {
+            statusMessage = "iPhone Keychain could not save your details. Try again."
+            return
+        }
+        profileJSON = value
+        statusMessage = "Your details are saved securely in this iPhone's Keychain."
+    }
+
+    private func fillDocument() {
+        if hasProfileData { saveProfile() }
+        var output = documentText
+        let values: [(String, String)] = [
+            ("FULL_NAME", profile.fullName),
+            ("PREFERRED_NAME", profile.preferredName),
+            ("EMAIL", profile.email),
+            ("PHONE", profile.phone),
+            ("ADDRESS_LINE_1", profile.addressLine1),
+            ("ADDRESS_LINE_2", profile.addressLine2),
+            ("CITY", profile.city),
+            ("STATE", profile.state),
+            ("POSTAL_CODE", profile.postalCode),
+            ("COMPANY", profile.company),
+            ("JOB_TITLE", profile.jobTitle),
+            ("WEBSITE", profile.website)
+        ]
+
+        for (key, value) in values where !value.isEmpty {
+            output = output.replacingOccurrences(of: "{{\(key)}}", with: value)
+        }
+
+        let labels: [(String, String)] = [
+            ("full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name", profile.fullName),
+            ("preferred\\s+name", profile.preferredName),
+            ("email(?:\\s+address)?", profile.email),
+            ("phone(?:\\s+number)?|telephone", profile.phone),
+            ("street\\s+address|mailing\\s+address|address", profile.addressLine1),
+            ("apartment|unit|suite", profile.addressLine2),
+            ("city|town", profile.city),
+            ("state", profile.state),
+            ("zip(?:\\s+code)?|postal\\s+code", profile.postalCode),
+            ("company|business|employer|organization", profile.company),
+            ("job\\s+title|position", profile.jobTitle),
+            ("website|web\\s+site", profile.website)
+        ]
+
+        for (label, value) in labels where !value.isEmpty {
+            let pattern = "(?im)^([ \\t]*(?:\(label))[ \\t]*:[ \\t]*)(?:_{2,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
+            if let regex = try? NSRegularExpression(pattern: pattern) {
+                let range = NSRange(output.startIndex..<output.endIndex, in: output)
+                output = regex.stringByReplacingMatches(
+                    in: output,
+                    range: range,
+                    withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: value))"
+                )
+            }
+        }
+
+        completedDocument = output
+        statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
+    }
+
+    private func createPDFAndAutofill(from images: [UIImage]) {
+        guard hasProfileData else {
+            pdfStatus = "Add and save your details under My Details before scanning a form."
+            return
+        }
+        guard !images.isEmpty else {
+            pdfStatus = "No document pages were captured."
+            return
+        }
+        saveProfile()
+        pdfStatus = "Preparing \(images.count) scanned page(s) for on-device AutoFill…"
+
+        let pageSize = CGSize(width: 1800, height: 2400)
+        let pageRect = CGRect(origin: .zero, size: pageSize)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let pdfData = renderer.pdfData { context in
+            for image in images.prefix(30) {
+                context.beginPage()
+                let scale = min(pageSize.width / max(image.size.width, 1), pageSize.height / max(image.size.height, 1))
+                let fittedSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let imageRect = CGRect(
+                    x: (pageSize.width - fittedSize.width) / 2,
+                    y: (pageSize.height - fittedSize.height) / 2,
+                    width: fittedSize.width,
+                    height: fittedSize.height
+                )
+                image.draw(in: imageRect)
+            }
+        }
+        let scanURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Camera-Scan-\(UUID().uuidString).pdf")
+        do {
+            try pdfData.write(to: scanURL, options: .atomic)
+            fillPDFForm(at: scanURL)
+        } catch {
+            pdfStatus = "The camera pages were captured, but their PDF could not be created: \(error.localizedDescription)"
+        }
+    }
+
+    private func fillPDFForm(at sourceURL: URL) {
+        if hasProfileData { saveProfile() }
+        generatedPDFURL = nil
+        pdfStatus = "Reading PDF form fields…"
+        let hasAccess = sourceURL.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess { sourceURL.stopAccessingSecurityScopedResource() }
+        }
+
+        guard let pdf = PDFDocument(url: sourceURL) else {
+            pdfStatus = "This PDF could not be opened. Try another PDF file."
+            return
+        }
+
+        let todayFormatter = DateFormatter()
+        todayFormatter.dateStyle = .short
+        todayFormatter.timeStyle = .none
+        let today = todayFormatter.string(from: Date())
+        let values: [String: String] = [
+            "fullname": profile.fullName,
+            "name": profile.fullName,
+            "applicantname": profile.fullName,
+            "legalname": profile.fullName,
+            "preferredname": profile.preferredName,
+            "email": profile.email,
+            "emailaddress": profile.email,
+            "phone": profile.phone,
+            "phonenumber": profile.phone,
+            "telephone": profile.phone,
+            "address": profile.addressLine1,
+            "streetaddress": profile.addressLine1,
+            "addressline1": profile.addressLine1,
+            "addressline2": profile.addressLine2,
+            "apartment": profile.addressLine2,
+            "unit": profile.addressLine2,
+            "suite": profile.addressLine2,
+            "city": profile.city,
+            "town": profile.city,
+            "state": profile.state,
+            "province": profile.state,
+            "zip": profile.postalCode,
+            "zipcode": profile.postalCode,
+            "postalcode": profile.postalCode,
+            "company": profile.company,
+            "business": profile.company,
+            "employer": profile.company,
+            "organization": profile.company,
+            "jobtitle": profile.jobTitle,
+            "position": profile.jobTitle,
+            "website": profile.website,
+            "url": profile.website,
+            "signature": savedSignature,
+            "signername": savedSignature,
+            "applicantsignature": savedSignature,
+            "date": today,
+            "today": today,
+            "currentdate": today,
+            "applicationdate": today,
+            "datesigned": today,
+            "signaturedate": today
+        ]
+
+        var filledCount = 0
+        var checkboxReviewCount = 0
+        for pageIndex in 0..<pdf.pageCount {
+            guard let page = pdf.page(at: pageIndex) else { continue }
+            for annotation in page.annotations where annotation.widgetFieldType != nil {
+                if annotation.widgetFieldType == .button {
+                    // Keep checkbox/radio answers untouched; they require the user's decision.
+                    checkboxReviewCount += 1
+                    continue
+                }
+                guard annotation.widgetFieldType == .text,
+                      let fieldName = annotation.fieldName else { continue }
+                let normalized = fieldName.lowercased().filter { $0.isLetter || $0.isNumber }
+                guard let value = values[normalized], !value.isEmpty else { continue }
+                annotation.widgetStringValue = value
+                filledCount += 1
+            }
+        }
+
+        if filledCount == 0 {
+            do {
+                filledCount = try ocrAndFillPDF(pdf: pdf, values: values)
+            } catch {
+                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \\(error.localizedDescription)"
+                return
+            }
+        }
+
+        guard filledCount > 0 || checkboxReviewCount > 0 else {
+            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, Date, or Signature."
+            return
+        }
+
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AutoFilled-\\(UUID().uuidString).pdf")
+        guard pdf.write(to: outputURL) else {
+            pdfStatus = "The PDF fields were matched, but the completed PDF could not be saved."
+            return
+        }
+        generatedPDFURL = outputURL
+        var reviewNote = ""
+        if checkboxReviewCount > 0 {
+            reviewNote = " \\(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
+        }
+        pdfStatus = "Prepared \\(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\\(reviewNote) Review every field before signing or submitting."
+    }
+
+    private func applyHandwrittenSignature() {
+        guard hasSelectedSignaturePoint,
+              let data = savedDrawingJSON.data(using: .utf8),
+              let savedStrokes = try? JSONDecoder().decode([SignatureStroke].self, from: data),
+              !savedStrokes.isEmpty,
+              let sourceURL = generatedPDFURL,
+              let document = PDFDocument(url: sourceURL),
+              selectedSignaturePage >= 0,
+              selectedSignaturePage < document.pageCount,
+              let page = document.page(at: selectedSignaturePage) else {
+            pdfStatus = "Draw and save a handwritten signature first, then select a PDF position."
+            return
+        }
+
+        let signatureView = SignatureImageView(strokes: savedStrokes)
+            .frame(width: 900, height: 510)
+        let imageRenderer = ImageRenderer(content: signatureView)
+        imageRenderer.scale = 2
+        guard let signatureImage = imageRenderer.uiImage else {
+            pdfStatus = "The saved handwritten signature image could not be prepared."
+            return
+        }
+
+        let pageBounds = page.bounds(for: .mediaBox)
+        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageBounds.size))
+        let outputURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Signed-Review-\(UUID().uuidString).pdf")
+        let signatureWidth = pageBounds.width * 0.34
+        let signatureHeight = signatureWidth * (signatureImage.size.height / max(signatureImage.size.width, 1))
+        let centerX = selectedSignaturePoint.x * pageBounds.width
+        let centerY = selectedSignaturePoint.y * pageBounds.height
+        let signatureRect = CGRect(
+            x: min(max(centerX - signatureWidth / 2, 0), max(pageBounds.width - signatureWidth, 0)),
+            y: min(max(centerY - signatureHeight / 2, 0), max(pageBounds.height - signatureHeight, 0)),
+            width: signatureWidth,
+            height: signatureHeight
+        )
+
+        let outputData = renderer.pdfData { context in
+            for pageIndex in 0..<document.pageCount {
+                guard let currentPage = document.page(at: pageIndex) else { continue }
+                let bounds = currentPage.bounds(for: .mediaBox)
+                context.beginPage(withBounds: CGRect(origin: .zero, size: bounds.size), pageInfo: [:])
+                currentPage.draw(with: .mediaBox, to: context.cgContext)
+                if pageIndex == selectedSignaturePage {
+                    signatureImage.draw(in: signatureRect)
+                }
+            }
+        }
+
+        do {
+            try outputData.write(to: outputURL, options: .atomic)
+            generatedPDFURL = outputURL
+            isPlacingPDFSignature = false
+            hasSelectedSignaturePoint = false
+            pdfStatus = "Handwritten signature placed on page \(selectedSignaturePage + 1). Review the exported PDF carefully before sharing. This is not a cryptographic or identity-verified digital signature."
+        } catch {
+            pdfStatus = "The signature was positioned, but the PDF could not be saved: \(error.localizedDescription)"
+        }
+    }
+
+    private func ocrAndFillPDF(pdf: PDFDocument, values: [String: String]) throws -> Int {
+        var inserted = 0
+        let maximumPages = min(pdf.pageCount, 30)
+        for pageIndex in 0..<maximumPages {
+            guard let page = pdf.page(at: pageIndex) else { continue }
+            let pageBounds = page.bounds(for: .mediaBox)
+            let thumbnail = page.thumbnail(of: CGSize(width: 1800, height: 2400), for: .mediaBox)
+            guard let cgImage = thumbnail.cgImage else { continue }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = false
+            request.minimumTextHeight = 0.006
+            try VNImageRequestHandler(cgImage: cgImage).perform([request])
+            let observations = (request.results ?? []).sorted {
+                if abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.012 {
+                    return $0.boundingBox.midY > $1.boundingBox.midY
+                }
+                return $0.boundingBox.minX < $1.boundingBox.minX
+            }
+            for observationIndex in observations.indices {
+                let observation = observations[observationIndex]
+                guard let candidate = observation.topCandidates(1).first else { continue }
+                guard let key = ocrFieldKey(in: candidate.string),
+                      let value = values[key], !value.isEmpty else { continue }
+
+                // Some forms put the blank writing line beneath its label instead of beside it.
+                // Only move the overlay down when OCR clearly recognizes a blank marker below.
+                var targetBox = observation.boundingBox
+                if observationIndex + 1 < observations.count {
+                    let nextObservation = observations[observationIndex + 1]
+                    if let nextCandidate = nextObservation.topCandidates(1).first,
+                       isOCRBlankMarker(nextCandidate.string) {
+                        let verticalGap = observation.boundingBox.minY - nextObservation.boundingBox.maxY
+                        let similarLeftEdge = abs(observation.boundingBox.minX - nextObservation.boundingBox.minX) < 0.10
+                        if verticalGap >= 0 && verticalGap < 0.075 && similarLeftEdge {
+                            targetBox = nextObservation.boundingBox
+                        }
+                    }
+                }
+
+                let pageX = pageBounds.minX + targetBox.minX * pageBounds.width
+                let pageY = pageBounds.minY + targetBox.minY * pageBounds.height
+                let textHeight = max(targetBox.height * pageBounds.height * 1.25, 12)
+                let labelWidth = targetBox.width * pageBounds.width
+                let remainingWidth = pageBounds.maxX - (pageX + labelWidth) - 8
+                let width = min(max(remainingWidth, pageBounds.width * 0.22), pageBounds.width * 0.58)
+                let preferredX = pageX + labelWidth + 6
+                let fallbackX = pageX + pageBounds.width * 0.34
+                let x = remainingWidth >= pageBounds.width * 0.16 ? preferredX : fallbackX
+                let safeX = min(max(x, pageBounds.minX + 4), pageBounds.maxX - width - 4)
+                let safeY = min(max(pageY - textHeight * 0.12, pageBounds.minY + 3), pageBounds.maxY - textHeight - 3)
+                let annotation = PDFAnnotation(bounds: CGRect(x: safeX, y: safeY, width: width, height: textHeight), forType: .freeText, withProperties: nil)
+                annotation.contents = value
+                annotation.font = .systemFont(ofSize: max(9, textHeight * 0.68))
+                annotation.fontColor = .black
+                annotation.color = .clear
+                annotation.alignment = .left
+                page.addAnnotation(annotation)
+                inserted += 1
+            }
+        }
+        return inserted
+    }
+
+    private func isOCRBlankMarker(_ text: String) -> Bool {
+        let compact = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !compact.isEmpty else { return false }
+        let allowed = CharacterSet(charactersIn: "_.-–—•· ")
+        return compact.unicodeScalars.allSatisfy { allowed.contains($0) } &&
+            compact.filter { $0 == "_" || $0 == "." || $0 == "•" || $0 == "·" }.count >= 2
+    }
+
+    private func ocrFieldKey(in text: String) -> String? {
+        let value = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        let patterns: [(String, String)] = [
+            ("fullname", "^\\s*(full\\s+(legal\\s+)?name|applicant\\s+name|legal\\s+name)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,}|\\[.*\\])?\\s*$"),
+            ("preferredname", "^\\s*preferred\\s+name\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("email", "^\\s*e-?mail(\\s+address)?\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("phone", "^\\s*(phone(\\s+number)?|telephone|mobile\\s+number)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("address", "^\\s*(street\\s+address|mailing\\s+address|address)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("addressline2", "^\\s*(apartment|unit|suite)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("city", "^\\s*(city|town)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("state", "^\\s*(state|province)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("zip", "^\\s*(zip(\\s+code)?|postal\\s+code)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("company", "^\\s*(company|business|employer|organization)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("jobtitle", "^\\s*(job\\s+title|position)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("website", "^\\s*(website|web\\s+site)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("date", "^\\s*(date|date signed|today.?s date|application date|current date)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("signature", "^\\s*(applicant\\s+signature|signer\\s+signature|signature)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$")
+        ]
+        return patterns.first(where: { value.range(of: $0.1, options: .regularExpression) != nil })?.0
+    }
+    private func appendSignature() {
+        guard !savedSignature.isEmpty else { return }
+        if !completedDocument.isEmpty {
+            completedDocument += "\n\nSignature: \(savedSignature)"
+        } else {
+            documentText += "\n\nSignature: \(savedSignature)"
+        }
+        statusMessage = "Saved typed signature inserted into the document text."
+    }
+
+    private func saveDrawingToPhotos() {
+        let allStrokes = strokes + (activeStroke.isEmpty ? [] : [SignatureStroke(points: activeStroke)])
+        guard !allStrokes.isEmpty else { return }
+        let imageView = SignatureImageView(strokes: allStrokes)
+            .frame(width: 900, height: 510)
+            .background(Color.clear)
+        let renderer = ImageRenderer(content: imageView)
+        renderer.scale = 3
+        guard let image = renderer.uiImage else {
+            statusMessage = "Could not create the signature image."
+            return
+        }
+        exportedSignatureImage = Image(uiImage: image)
+        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+        if let data = try? JSONEncoder().encode(allStrokes),
+           let value = String(data: data, encoding: .utf8) {
+            savedDrawingJSON = value
+        }
+        statusMessage = "Signature image sent to Photos. If prompted, allow photo-library access."
+    }
+}
+
+private struct SignatureDrawingCanvas: View {
+    @Binding var strokes: [SignatureStroke]
+    @Binding var activeStroke: [SignaturePoint]
+
+    var body: some View {
+        GeometryReader { geometry in
+            Canvas { context, size in
+                draw(strokes, in: &context, size: size)
+                draw([SignatureStroke(points: activeStroke)], in: &context, size: size)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let point = SignaturePoint(
+                            x: value.location.x / max(geometry.size.width, 1),
+                            y: value.location.y / max(geometry.size.height, 1)
+                        )
+                        activeStroke.append(point)
+                    }
+                    .onEnded { _ in
+                        if !activeStroke.isEmpty {
+                            strokes.append(SignatureStroke(points: activeStroke))
+                            activeStroke.removeAll()
+                        }
+                    }
+            )
+        }
+    }
+
+    private func draw(_ items: [SignatureStroke], in context: inout GraphicsContext, size: CGSize) {
+        for stroke in items where !stroke.points.isEmpty {
+            var path = Path()
+            let first = stroke.points[0]
+            path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
+            for point in stroke.points.dropFirst() {
+                path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+            }
+            context.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+private struct SignatureImageView: View {
+    let strokes: [SignatureStroke]
+
+    var body: some View {
+        Canvas { context, size in
+            for stroke in strokes where !stroke.points.isEmpty {
+                var path = Path()
+                let first = stroke.points[0]
+                path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
+                for point in stroke.points.dropFirst() {
+                    path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                }
+                context.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
+
+
+private struct CameraDocumentScanner: UIViewControllerRepresentable {
+    let onImagesCaptured: ([UIImage]) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onImagesCaptured: onImagesCaptured)
+    }
+
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let scanner = VNDocumentCameraViewController()
+        scanner.delegate = context.coordinator
+        return scanner
+    }
+
+    func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {
+        context.coordinator.onImagesCaptured = onImagesCaptured
+    }
+
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        var onImagesCaptured: ([UIImage]) -> Void
+
+        init(onImagesCaptured: @escaping ([UIImage]) -> Void) {
+            self.onImagesCaptured = onImagesCaptured
+        }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            var images: [UIImage] = []
+            for pageIndex in 0..<min(scan.pageCount, 30) {
+                images.append(scan.imageOfPage(at: pageIndex))
+            }
+            controller.dismiss(animated: true) {
+                self.onImagesCaptured(images)
+            }
+        }
+
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+            controller.dismiss(animated: true)
+        }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            controller.dismiss(animated: true)
+        }
+    }
+}
+
+
+private struct PDFSignaturePlacementView: UIViewRepresentable {
+    let url: URL
+    let onTap: (Int, CGPoint) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onTap: onTap)
+    }
+
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.autoScales = true
+        view.displayMode = .singlePageContinuous
+        view.displayDirection = .vertical
+        view.document = PDFDocument(url: url)
+        let recognizer = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        view.addGestureRecognizer(recognizer)
+        context.coordinator.pdfView = view
+        return view
+    }
+
+    func updateUIView(_ uiView: PDFView, context: Context) {
+        context.coordinator.onTap = onTap
+        if uiView.document?.documentURL != url {
+            uiView.document = PDFDocument(url: url)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        weak var pdfView: PDFView?
+        var onTap: (Int, CGPoint) -> Void
+
+        init(onTap: @escaping (Int, CGPoint) -> Void) {
+            self.onTap = onTap
+        }
+
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let pdfView,
+                  let document = pdfView.document else { return }
+            let location = recognizer.location(in: pdfView)
+            guard let page = pdfView.page(for: location, nearest: false) else { return }
+            let pagePoint = pdfView.convert(location, to: page)
+            let bounds = page.bounds(for: .mediaBox)
+            guard bounds.width > 0, bounds.height > 0 else { return }
+            let normalized = CGPoint(
+                x: min(max((pagePoint.x - bounds.minX) / bounds.width, 0), 1),
+                y: min(max((bounds.maxY - pagePoint.y) / bounds.height, 0), 1)
+            )
+            onTap(document.index(for: page), normalized)
+        }
+    }
+}
