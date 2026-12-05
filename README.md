@@ -26,7 +26,7 @@ On iOS 17 and later, the app uses EventKit's full-access and write-only permissi
 
 ## Birthdays and holidays
 
-The Birthday & Holiday Manager stores occasions locally and can schedule annual reminders one week before, one day before, and on the day at 9:00 AM. It currently does not import Contacts birthdays; that requires a separate Contacts permission and integration.
+The Birthday & Holiday Manager stores birthdays, holidays, anniversaries, graduations, reunions, and custom occasions locally. It can schedule annual reminders one week before, one day before, and on the day at 9:00 AM. Users can optionally import birthdays from iPhone Contacts after granting Contacts permission. Imported names and birthday month/day are stored locally; contacts are not uploaded to the AI backend. The user can also add holidays and other occasions manually.
 
 ## Sports game reminders and cards
 
@@ -38,7 +38,7 @@ The user reviews and shares the message through the iOS share sheet. The current
 
 ## AI Sports Message Reply Assistant
 
-Paste an incoming sports message, choose a tone, and tap Generate AI Replies to request up to three AI-written responses from the backend. Local fallback templates are also available. The app does not read the Messages inbox; users paste the text themselves and approve any sharing.
+Paste an incoming sports message, choose a tone, and tap Generate AI Replies to request up to three AI-written responses from the backend. Local fallback templates are also available. The app does not read the Messages inbox; users paste the text themselves and approve any sharing.\n\n## General AI Smart Replies\n\nPaste any ordinary incoming message and request three reply suggestions. Choose a tone (Natural, Friendly, Warm, Professional, Casual, Funny, Empathetic, Confident, Short, or Playful), conversation context, and reply goal. The backend treats pasted content as untrusted input and does not invent facts or commitments. Users review and share a suggestion themselves; there is no background Messages access or automatic sending.
 
 ## AI Flirt & Romance Assistant
 
@@ -63,7 +63,7 @@ The existing Render service is:
 Endpoints:
 - `GET /health` — reports service health, model name, and whether an API key is configured; it never returns the key.
 - `POST /api/sports/replies` — returns sports reply suggestions.
-- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.\n- `POST /api/writing/assist` — writes, rewrites, proofreads, or summarizes text.
+- `POST /api/writing/flirt` — returns three respectful flirt/message suggestions.\n- `POST /api/writing/assist` — writes, rewrites, proofreads, or summarizes text.\n- `POST /api/messages/replies` — returns three general-purpose message reply suggestions.
 
 The iPhone app uses the HTTPS backend URL. The OpenAI key must remain in Render's private environment variables as `OPENAI_API_KEY`; never place it in Swift source, the app, or GitHub. The backend uses `OPENAI_MODEL` if set, otherwise its configured default.
 
@@ -101,7 +101,7 @@ The project deployment target is iOS 16.0.
 
 - Automatic live sports schedules and scores need a licensed data provider.
 - The sports card composer currently shares formatted text; exportable image cards are future work.
-- Birthday import from Contacts needs separate permission and implementation.
+- Contacts birthday import is opt-in and requires Contacts permission; the user must also enable notification permission for reminders.
 - Translation and the remaining creative studios still need their individual workflows and backend endpoints.
 - The custom keyboard is a basic local text-entry foundation; AI actions inside the keyboard, symbol layouts, and advanced keyboard controls remain future work.
 - A Mac with Xcode and Apple signing is required for device installation.
