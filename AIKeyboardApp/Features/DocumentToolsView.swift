@@ -82,6 +82,8 @@ struct DocumentToolsView: View {
     @State private var statusMessage: String?
     @State private var exportedSignatureImage: Image?
     @State private var isImportingPDF = false
+    @State private var isShowingCameraScanner = false
+    @State private var capturedScanImage: UIImage?
     @State private var generatedPDFURL: URL?
     @State private var pdfStatus: String?
 
@@ -187,6 +189,35 @@ struct DocumentToolsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section("Scan a paper form with your camera") {
+                Button {
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                        pdfStatus = "A camera is not available on this device. Use Choose Fillable PDF to import a scan."
+                        return
+                    }
+                    isShowingCameraScanner = true
+                } label: {
+                    Label("Scan Document with Camera", systemImage: "camera.viewfinder")
+                }
+                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+
+                if let capturedScanImage {
+                    Image(uiImage: capturedScanImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 180)
+                        .frame(maxWidth: .infinity)
+                    Button {
+                        isShowingCameraScanner = true
+                    } label: {
+                        Label("Retake Document Photo", systemImage: "arrow.counterclockwise.camera")
+                    }
+                }
+                Text("Photograph a paper form. The app converts the photo into a PDF, then uses on-device OCR to find supported printed labels and fill them from My Details. The photo and OCR stay on this iPhone unless you choose to share the completed PDF.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Fill an existing PDF form") {
                 Button {
                     isImportingPDF = true
@@ -241,6 +272,13 @@ struct DocumentToolsView: View {
             if let statusMessage {
                 Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
             }
+        }
+        .sheet(isPresented: $isShowingCameraScanner) {
+            CameraDocumentPicker { image in
+                capturedScanImage = image
+                createPDFAndAutofill(from: image)
+            }
+            .ignoresSafeArea()
         }
         .fileImporter(isPresented: $isImportingPDF, allowedContentTypes: [.pdf], allowsMultipleSelection: false) { result in
             switch result {
@@ -453,6 +491,36 @@ struct DocumentToolsView: View {
 
         completedDocument = output
         statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
+    }
+
+    private func createPDFAndAutofill(from image: UIImage) {
+        guard hasProfileData else {
+            pdfStatus = "Add and save your details under My Details before scanning a form."
+            return
+        }
+        saveProfile()
+        pdfStatus = "Preparing your camera scan for on-device AutoFill…"
+
+        let maximumSize = CGSize(width: 1800, height: 2400)
+        let scale = min(maximumSize.width / image.size.width, maximumSize.height / image.size.height, 1)
+        let outputSize = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+        let normalizedImage = UIGraphicsImageRenderer(size: outputSize).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: outputSize))
+        }
+        let pageRect = CGRect(origin: .zero, size: outputSize)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let pdfData = renderer.pdfData { context in
+            context.beginPage()
+            normalizedImage.draw(in: pageRect)
+        }
+        let scanURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Camera-Scan-\(UUID().uuidString).pdf")
+        do {
+            try pdfData.write(to: scanURL, options: .atomic)
+            fillPDFForm(at: scanURL)
+        } catch {
+            pdfStatus = "The camera image was captured, but its PDF could not be created: \(error.localizedDescription)"
+        }
     }
 
     private func fillPDFForm(at sourceURL: URL) {
@@ -699,6 +767,46 @@ private struct SignatureImageView: View {
                 }
                 context.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             }
+        }
+    }
+}
+
+
+private struct CameraDocumentPicker: UIViewControllerRepresentable {
+    let onImageCaptured: (UIImage) -> Void
+    @Environment(\\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraCaptureMode = .photo
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        private let parent: CameraDocumentPicker
+
+        init(parent: CameraDocumentPicker) {
+            self.parent = parent
+        }
+
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            if let image = info[.originalImage] as? UIImage {
+                parent.onImageCaptured(image)
+            }
+            parent.dismiss.wrappedValue.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss.wrappedValue.dismiss()
         }
     }
 }
