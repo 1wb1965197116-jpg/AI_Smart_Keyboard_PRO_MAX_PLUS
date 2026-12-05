@@ -299,7 +299,7 @@ struct DocumentToolsView: View {
                         .foregroundStyle(.secondary)
                     }
                     if isPlacingPDFSignature {
-                        Text("Tap the PDF where the center of your signature should appear.")
+                        Text("Tap or drag on the PDF to choose the center of your signature. You can repeat this workflow to add another signature.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                         PDFSignaturePlacementView(url: generatedPDFURL) { pageIndex, normalizedPoint in
