@@ -173,3 +173,7 @@ PDF interactive-field AutoFill now recognizes additional normalized field identi
 ## Preserve existing PDF answers
 
 Interactive PDF AutoFill now checks a recognized text field before inserting a saved profile value. If the field already contains text, that answer is preserved and counted in the review status rather than overwritten. Checkbox and radio fields also remain unchanged for the user to complete. AutoFill is intended to populate blank fields only; review the completed PDF before signing or submitting.
+
+## OCR confidence and duplicate-field safeguards
+
+Scanned-PDF OCR now ignores text observations below a 0.55 recognition-confidence threshold. It also inserts a recognized profile field at most once per PDF page, avoiding repeated overlays when OCR detects the same label more than once. OCR remains on-device using Apple Vision. As with all scan-based AutoFill, verify every inserted value and its position before signing or sharing the document.
