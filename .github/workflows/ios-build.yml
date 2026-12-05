@@ -1,0 +1,23 @@
+name: iOS Build Check
+
+on:
+  push:
+    branches:
+      - main
+      - feature/native-ios-calendar-foundation
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build iOS app and keyboard extension
+        run: xcodebuild -project AISmartKeyboard.xcodeproj -scheme AISmartKeyboard -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build
