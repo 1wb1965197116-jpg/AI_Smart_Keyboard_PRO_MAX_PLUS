@@ -1091,7 +1091,7 @@ struct DocumentToolsView: View {
 
 
     private func autofillMatchPreviewCount(for item: AutofillReviewItem, in text: String) -> Int {
-        let token = "{{\\(item.id)}}"
+        let token = "{{\(item.id)}}"
         var count = max(text.components(separatedBy: token).count - 1, 0)
         if item.id == "DATE" {
             count += max(text.components(separatedBy: "{{TODAY}}").count - 1, 0)
