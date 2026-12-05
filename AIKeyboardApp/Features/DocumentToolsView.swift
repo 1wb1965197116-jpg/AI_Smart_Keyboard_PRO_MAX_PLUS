@@ -4,6 +4,7 @@ import Security
 import PDFKit
 import UniformTypeIdentifiers
 import Vision
+import VisionKit
 
 private enum LocalSecureStore {
     static func save(_ value: String, key: String) -> Bool {
@@ -84,6 +85,7 @@ struct DocumentToolsView: View {
     @State private var isImportingPDF = false
     @State private var isShowingCameraScanner = false
     @State private var capturedScanImage: UIImage?
+    @State private var capturedScanPageCount = 0
     @State private var generatedPDFURL: URL?
     @State private var pdfStatus: String?
     @State private var isPlacingPDFSignature = false
@@ -195,15 +197,15 @@ struct DocumentToolsView: View {
 
             Section("Scan a paper form with your camera") {
                 Button {
-                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-                        pdfStatus = "A camera is not available on this device. Use Choose Fillable PDF to import a scan."
+                    guard VNDocumentCameraViewController.isSupported else {
+                        pdfStatus = "Document scanning is not supported on this device. Use Choose Fillable PDF to import a scan."
                         return
                     }
                     isShowingCameraScanner = true
                 } label: {
                     Label("Scan Document with Camera", systemImage: "camera.viewfinder")
                 }
-                .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+                .disabled(!VNDocumentCameraViewController.isSupported)
 
                 if let capturedScanImage {
                     Image(uiImage: capturedScanImage)
@@ -211,6 +213,9 @@ struct DocumentToolsView: View {
                         .scaledToFit()
                         .frame(maxHeight: 180)
                         .frame(maxWidth: .infinity)
+                    Text("\(capturedScanPageCount) page(s) captured")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Button {
                         isShowingCameraScanner = true
                     } label: {
@@ -314,9 +319,10 @@ struct DocumentToolsView: View {
             }
         }
         .sheet(isPresented: $isShowingCameraScanner) {
-            CameraDocumentPicker { image in
-                capturedScanImage = image
-                createPDFAndAutofill(from: image)
+            CameraDocumentScanner { images in
+                capturedScanImage = images.first
+                capturedScanPageCount = images.count
+                createPDFAndAutofill(from: images)
             }
             .ignoresSafeArea()
         }
@@ -533,25 +539,34 @@ struct DocumentToolsView: View {
         statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
     }
 
-    private func createPDFAndAutofill(from image: UIImage) {
+    private func createPDFAndAutofill(from images: [UIImage]) {
         guard hasProfileData else {
             pdfStatus = "Add and save your details under My Details before scanning a form."
             return
         }
-        saveProfile()
-        pdfStatus = "Preparing your camera scan for on-device AutoFill…"
-
-        let maximumSize = CGSize(width: 1800, height: 2400)
-        let scale = min(min(maximumSize.width / max(image.size.width, 1), maximumSize.height / max(image.size.height, 1)), 1)
-        let outputSize = CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
-        let normalizedImage = UIGraphicsImageRenderer(size: outputSize).image { _ in
-            image.draw(in: CGRect(origin: .zero, size: outputSize))
+        guard !images.isEmpty else {
+            pdfStatus = "No document pages were captured."
+            return
         }
-        let pageRect = CGRect(origin: .zero, size: outputSize)
+        saveProfile()
+        pdfStatus = "Preparing \(images.count) scanned page(s) for on-device AutoFill…"
+
+        let pageSize = CGSize(width: 1800, height: 2400)
+        let pageRect = CGRect(origin: .zero, size: pageSize)
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
         let pdfData = renderer.pdfData { context in
-            context.beginPage()
-            normalizedImage.draw(in: pageRect)
+            for image in images.prefix(30) {
+                context.beginPage()
+                let scale = min(pageSize.width / max(image.size.width, 1), pageSize.height / max(image.size.height, 1))
+                let fittedSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let imageRect = CGRect(
+                    x: (pageSize.width - fittedSize.width) / 2,
+                    y: (pageSize.height - fittedSize.height) / 2,
+                    width: fittedSize.width,
+                    height: fittedSize.height
+                )
+                image.draw(in: imageRect)
+            }
         }
         let scanURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("Camera-Scan-\(UUID().uuidString).pdf")
@@ -559,7 +574,7 @@ struct DocumentToolsView: View {
             try pdfData.write(to: scanURL, options: .atomic)
             fillPDFForm(at: scanURL)
         } catch {
-            pdfStatus = "The camera image was captured, but its PDF could not be created: \(error.localizedDescription)"
+            pdfStatus = "The camera pages were captured, but their PDF could not be created: \(error.localizedDescription)"
         }
     }
 
@@ -873,43 +888,46 @@ private struct SignatureImageView: View {
 }
 
 
-private struct CameraDocumentPicker: UIViewControllerRepresentable {
-    let onImageCaptured: (UIImage) -> Void
+private struct CameraDocumentScanner: UIViewControllerRepresentable {
+    let onImagesCaptured: ([UIImage]) -> Void
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(parent: self)
+        Coordinator(onImagesCaptured: onImagesCaptured)
     }
 
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.cameraCaptureMode = .photo
-        picker.allowsEditing = false
-        picker.delegate = context.coordinator
-        return picker
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let scanner = VNDocumentCameraViewController()
+        scanner.delegate = context.coordinator
+        return scanner
     }
 
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+    func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {
+        context.coordinator.onImagesCaptured = onImagesCaptured
+    }
 
-    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
-        private let parent: CameraDocumentPicker
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        var onImagesCaptured: ([UIImage]) -> Void
 
-        init(parent: CameraDocumentPicker) {
-            self.parent = parent
+        init(onImagesCaptured: @escaping ([UIImage]) -> Void) {
+            self.onImagesCaptured = onImagesCaptured
         }
 
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
-            if let image = info[.originalImage] as? UIImage {
-                picker.dismiss(animated: true) {
-                    self.parent.onImageCaptured(image)
-                }
-            } else {
-                picker.dismiss(animated: true)
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            var images: [UIImage] = []
+            for pageIndex in 0..<min(scan.pageCount, 30) {
+                images.append(scan.imageOfPage(at: pageIndex))
+            }
+            controller.dismiss(animated: true) {
+                self.onImagesCaptured(images)
             }
         }
 
-        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
-            picker.dismiss(animated: true)
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) {
+            controller.dismiss(animated: true)
+        }
+
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) {
+            controller.dismiss(animated: true)
         }
     }
 }
