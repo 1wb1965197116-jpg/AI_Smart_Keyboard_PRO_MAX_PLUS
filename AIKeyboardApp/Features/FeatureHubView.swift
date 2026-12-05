@@ -49,7 +49,7 @@ struct FeatureHubView: View {
                         Label {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("Birthday & Holiday Manager").font(.headline)
-                                Text("Save occasions and schedule annual reminders.")
+                                Text("Save birthdays, holidays, anniversaries, and import birthdays from Contacts.")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
