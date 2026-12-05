@@ -255,6 +255,15 @@ struct DocumentToolsView: View {
                 if let editableDocumentStatus {
                     Text(editableDocumentStatus).font(.footnote).foregroundStyle(.secondary)
                 }
+                if !completedDocument.isEmpty {
+                    Button {
+                        documentText = completedDocument
+                        completedDocument = ""
+                        editableDocumentStatus = "AutoFilled content moved into the Word editor. You can review and revise it before export."
+                    } label: {
+                        Label("Use AutoFilled Text in Editor", systemImage: "arrow.down.doc")
+                    }
+                }
                 Button {
                     exportEditedWordDocument()
                 } label: {
