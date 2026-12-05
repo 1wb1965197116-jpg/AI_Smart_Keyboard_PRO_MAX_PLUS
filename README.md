@@ -96,7 +96,11 @@ Open the health URL above. The response should include:
 
 If `aiConfigured` is false, check that the Render variable is named exactly `OPENAI_API_KEY`, save it, and wait for the service to finish redeploying. Do not share the key in chat.
 
-### Document scanning and AutoFill
+### AutoFill field review
+
+The text AutoFill workflow now shows a matched-field review list after preparing a draft. It displays the saved profile values available to the autofill process (and the current date/signature when configured), alongside the completed editable document. These are source matches, not AI confidence scores or proof that a value belongs in a particular blank; users must verify each value and the final document before signing, submitting, or sharing.
+
+## Document scanning and AutoFill
 
 The iPhone document tools can scan multiple pages, create a PDF, and use on-device Vision OCR to recognize supported printed form labels. AutoFill can match saved My Details fields for full/first/last/preferred name, email, phone variants, mailing/residential address, apartment/unit, city, state, ZIP/postal code, company/employer, job title/occupation, website, signature text, and common date labels. First and last name are derived from the saved full name. OCR placement is best-effort and depends on scan quality and form layout; review every filled field and correct uncertain results before signing or submitting. Checkbox and radio answers are left for the user.
 
