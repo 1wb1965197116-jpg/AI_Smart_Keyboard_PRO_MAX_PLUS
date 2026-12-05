@@ -1045,7 +1045,7 @@ struct DocumentToolsView: View {
         ]
 
         for (label, value) in labels where !value.isEmpty {
-            let pattern = "(?im)^([ \\t]*(?:\(label))[ \\t]*:[ \\t]*)(?:_{2,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
+            let pattern = "(?im)^([ \\t]*(?:\(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
             if let regex = try? NSRegularExpression(pattern: pattern) {
                 let range = NSRange(output.startIndex..<output.endIndex, in: output)
                 output = regex.stringByReplacingMatches(
