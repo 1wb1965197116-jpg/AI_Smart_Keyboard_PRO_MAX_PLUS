@@ -712,7 +712,7 @@ struct DocumentToolsView: View {
 
     private func archivePDF(at sourceURL: URL, title proposedTitle: String? = nil) {
         do {
-            try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: historyDirectory, withIntermediateDirectories: true, attributes: nil)
             let cleanTitle = (proposedTitle ?? documentName).trimmingCharacters(in: .whitespacesAndNewlines)
             let title = cleanTitle.isEmpty ? "Document \(Date.now.formatted(date: .numeric, time: .shortened))" : cleanTitle
             let id = UUID().uuidString
@@ -720,6 +720,10 @@ struct DocumentToolsView: View {
             let destination = historyDirectory.appendingPathComponent(fileName)
             try FileManager.default.copyItem(at: sourceURL, to: destination)
             documentHistory.insert(SavedDocumentRecord(id: id, title: title, fileName: fileName, modifiedAt: Date()), at: 0)
+            let expired = documentHistory.dropFirst(100)
+            for oldRecord in expired {
+                try? FileManager.default.removeItem(at: historyDirectory.appendingPathComponent(oldRecord.fileName))
+            }
             documentHistory = Array(documentHistory.prefix(100))
             persistDocumentHistory()
             generatedPDFURL = destination
