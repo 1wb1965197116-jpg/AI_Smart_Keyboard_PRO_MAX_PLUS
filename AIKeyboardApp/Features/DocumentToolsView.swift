@@ -523,7 +523,7 @@ struct DocumentToolsView: View {
                             if let result = autofillApplicationResults[item.id] {
                                 Text(result)
                                     .font(.caption)
-                                    .foregroundStyle(result.hasPrefix("Filled") ? .green : .secondary)
+                                    .foregroundStyle(result.hasPrefix("Filled") ? Color.green : Color.secondary)
                             }
                         }
                         .padding(.vertical, 3)
