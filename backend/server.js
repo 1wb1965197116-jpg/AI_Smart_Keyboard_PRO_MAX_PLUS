@@ -147,13 +147,13 @@ app.post("/api/writing/flirt", async (req, res) => {
         `Flirt intensity: ${intensity} of 5`,
         "User-provided text:",
         message
-      ].join("\\n"),
+      ].join("\n"),
       max_output_tokens: 260
     });
 
     const messages = (response.output_text || "")
-      .split("\\n")
-      .map(line => line.replace(/^\\s*(?:[-*•]|\\d+[.)])\\s*/, "").replace(/^[\"“”']|[\"“”']$/g, "").trim())
+      .split("\n")
+      .map(line => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^[\"“”']|[\"“”']$/g, "").trim())
       .filter(Boolean)
       .slice(0, 3);
 
