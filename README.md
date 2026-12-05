@@ -35,7 +35,17 @@ The Birthday & Holiday Manager stores occasions locally on the device. When noti
 
 The current form supports birthdays, anniversaries, holidays, graduations, reunions, and custom occasions. It does not yet import Contacts birthdays. Reading birthdays from Contacts would require a separate Contacts permission.
 
-## Sports game and update reminders\n\nThe AI Studio includes a Sports Game & Update Reminders screen. Users can save a matchup, league, scheduled start time, optional people to notify, and a reminder lead time. The app schedules a local iPhone notification before the game and a follow-up prompt about three hours after the scheduled start to enter a score or result. The score/result can be shared through the iOS share sheet (including Messages), with the user choosing recipients and approving the message. This foundation does not fetch live schedules or scores and does not send messages automatically; a future sports-data service integration is required for automatic game and score detection.\n\n## Sports score tracking and shareable game cards\n\nThe sports reminder flow now includes a game message-card composer. Users can select which team to recognize, choose a tone (good game, congratulations, friendly rivalry, fan hype, or respectful), add a score/result and personal note, preview the card wording, and share it through the iOS share sheet. The recipient selection and send action remain user-controlled. This current composer uses on-device templates; it is not yet connected to an AI model and does not generate a standalone image file.\n\nAutomatic score tracking is a separate integration still required: connect a licensed sports scores/schedules data provider through a secure backend, associate saved teams with provider IDs, refresh live/final scores, and trigger notifications when a tracked game changes status or ends. Do not put provider API keys in the iOS app or GitHub repository.\n\n## Build requirements
+## Sports game and update reminders
+
+The AI Studio includes a Sports Game & Update Reminders screen. Users can save a matchup, league, scheduled start time, optional people to notify, and a reminder lead time. The app schedules a local iPhone notification before the game and a follow-up prompt about three hours after the scheduled start to enter a score or result. The score/result can be shared through the iOS share sheet (including Messages), with the user choosing recipients and approving the message. This foundation does not fetch live schedules or scores and does not send messages automatically; a future sports-data service integration is required for automatic game and score detection.
+
+## Sports score tracking and shareable game cards
+
+The sports reminder flow now includes a game message-card composer. Users can select which team to recognize, choose a tone (good game, congratulations, friendly rivalry, fan hype, or respectful), add a score/result and personal note, preview the card wording, and share it through the iOS share sheet. The recipient selection and send action remain user-controlled. This current composer uses on-device templates; it is not yet connected to an AI model and does not generate a standalone image file.
+
+Automatic score tracking is a separate integration still required: connect a licensed sports scores/schedules data provider through a secure backend, associate saved teams with provider IDs, refresh live/final scores, and trigger notifications when a tracked game changes status or ends. Do not put provider API keys in the iOS app or GitHub repository.
+
+## Build requirements
 
 A native iOS app and keyboard extension must be built, signed, and installed using **Xcode on macOS**. Render and GitHub Pages cannot install a custom keyboard on an iPhone.
 
