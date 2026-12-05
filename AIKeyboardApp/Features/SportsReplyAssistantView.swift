@@ -70,7 +70,7 @@ struct SportsReplyAssistantView: View {
                         systemImage: detectedTerms.isEmpty ? "info.circle" : "checkmark.seal.fill"
                     )
                     .font(.footnote)
-                    .foregroundStyle(detectedTerms.isEmpty ? .secondary : .green)
+                    .foregroundColor(detectedTerms.isEmpty ? .secondary : .green)
 
                     if !detectedTerms.isEmpty {
                         Text("Matched terms: " + detectedTerms.prefix(6).joined(separator: ", "))
