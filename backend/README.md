@@ -49,6 +49,25 @@ Request:
 
 Returns three message alternatives. The prompt requires respectful, non-explicit language and prohibits pressure, manipulation, and assumptions of mutual interest.
 
+### General AI writing
+
+`POST /api/writing/assist`
+
+Request:
+```json
+{
+  "text": "Please improve this message so it sounds warm and professional.",
+  "task": "Rewrite",
+  "tone": "Professional"
+}
+```
+
+Supported tasks: `Write`, `Rewrite`, `Proofread`, `Summarize`.
+
+Supported tones: `Natural`, `Professional`, `Friendly`, `Concise`, `Persuasive`, `Warm`.
+
+Returns one finished text result. The model is instructed to preserve meaning and not invent facts.
+
 ## Local run
 
 Requires Node.js 20 or newer.
