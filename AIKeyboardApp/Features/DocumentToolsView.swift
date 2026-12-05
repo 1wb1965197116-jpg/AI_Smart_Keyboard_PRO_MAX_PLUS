@@ -92,6 +92,8 @@ struct DocumentToolsView: View {
     @State private var selectedSignaturePage = 0
     @State private var selectedSignaturePoint = CGPoint(x: 0.5, y: 0.5)
     @State private var hasSelectedSignaturePoint = false
+    @State private var signatureWidthRatio = 0.34
+    @State private var signatureRotationDegrees = 0.0
 
     private let signatureFonts = [
         ("SnellRoundhand", "Handwritten"),
@@ -266,6 +268,27 @@ struct DocumentToolsView: View {
                         if hasSelectedSignaturePoint {
                             Text("Signature position selected on page \(selectedSignaturePage + 1).")
                                 .font(.footnote)
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Signature size")
+                                    Spacer()
+                                    Text("\(Int(signatureWidthRatio * 100))% of page width").foregroundStyle(.secondary)
+                                }
+                                Slider(value: $signatureWidthRatio, in: 0.15...0.60, step: 0.01)
+                                    .accessibilityLabel("Signature size")
+                                HStack {
+                                    Text("Rotation")
+                                    Spacer()
+                                    Text("\(Int(signatureRotationDegrees))°").foregroundStyle(.secondary)
+                                }
+                                Slider(value: $signatureRotationDegrees, in: -30...30, step: 1)
+                                    .accessibilityLabel("Signature rotation")
+                                Button("Reset size and rotation") {
+                                    signatureWidthRatio = 0.34
+                                    signatureRotationDegrees = 0
+                                }
+                                .font(.footnote)
+                            }
                             Button {
                                 applyHandwrittenSignature()
                             } label: {
@@ -714,7 +737,7 @@ struct DocumentToolsView: View {
         let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: pageBounds.size))
         let outputURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("Signed-Review-\(UUID().uuidString).pdf")
-        let signatureWidth = pageBounds.width * 0.34
+        let signatureWidth = pageBounds.width * signatureWidthRatio
         let signatureHeight = signatureWidth * (signatureImage.size.height / max(signatureImage.size.width, 1))
         let centerX = selectedSignaturePoint.x * pageBounds.width
         let centerY = selectedSignaturePoint.y * pageBounds.height
@@ -732,7 +755,12 @@ struct DocumentToolsView: View {
                 context.beginPage(withBounds: CGRect(origin: .zero, size: bounds.size), pageInfo: [:])
                 currentPage.draw(with: .mediaBox, to: context.cgContext)
                 if pageIndex == selectedSignaturePage {
-                    signatureImage.draw(in: signatureRect)
+                    let signatureContext = context.cgContext
+                    signatureContext.saveGState()
+                    signatureContext.translateBy(x: signatureRect.midX, y: signatureRect.midY)
+                    signatureContext.rotate(by: CGFloat(signatureRotationDegrees * .pi / 180))
+                    signatureImage.draw(in: CGRect(x: -signatureRect.width / 2, y: -signatureRect.height / 2, width: signatureRect.width, height: signatureRect.height))
+                    signatureContext.restoreGState()
                 }
             }
         }
