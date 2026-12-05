@@ -350,6 +350,16 @@ struct DocumentToolsView: View {
                                 Spacer()
                                 Button("Open") { reopenDocument(item) }
                                     .buttonStyle(.bordered)
+                                if FileManager.default.fileExists(atPath: historyDirectory.appendingPathComponent(item.fileName).path) {
+                                    ShareLink(
+                                        item: historyDirectory.appendingPathComponent(item.fileName),
+                                        preview: SharePreview(item.title)
+                                    ) {
+                                        Image(systemName: "square.and.arrow.up")
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .accessibilityLabel("Share \\(item.title)")
+                                }
                             }
                             .swipeActions {
                                 Button(role: .destructive) { deleteDocument(item) } label: {
