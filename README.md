@@ -49,6 +49,32 @@ Automatic score tracking is a separate integration still required: connect a lic
 
 The AI Studio also includes a Sports Message Reply Assistant. Paste a sports-related incoming message, review the locally detected sports keywords, choose a reply tone (friendly, excited, respectful, playful rivalry, or short and casual), and share one of the suggested replies through the iOS share sheet. This first version uses on-device keyword detection and templates; it is not connected to an AI model and does not read the Messages inbox or send replies automatically. The user must provide the message text and approve sharing.
 
+## Secure AI reply backend
+
+A Node.js backend now provides a real OpenAI-powered reply endpoint for the Sports Message Reply Assistant.
+
+- `backend/server.js` — Express API with `GET /health` and `POST /api/sports/replies`.
+- `backend/package.json` — Node.js dependencies and start command.
+- `AIKeyboardApp/Services/AIBackendClient.swift` — iPhone networking client.
+- The iPhone app lets the user enter the deployed backend's HTTPS base URL in the Sports Message Reply Assistant screen.
+- The app sends only the pasted message and selected reply tone when the user taps **Generate AI Replies**.
+- The backend keeps the OpenAI API key in its private environment and returns up to three suggestions. The app still offers local templates when the AI backend is not configured.
+
+### Deploy the backend to Render
+
+1. In Render, create a **New → Web Service** connected to this GitHub repository.
+2. Select branch `feature/native-ios-calendar-foundation` while testing this feature.
+3. Set **Root Directory** to `backend`.
+4. Set **Build Command** to `npm install`.
+5. Set **Start Command** to `npm start`.
+6. Set **Health Check Path** to `/health`.
+7. Add `OPENAI_API_KEY` as a private Render environment variable. Paste the key directly into Render; never put it in GitHub or the iPhone app.
+8. Optionally set `OPENAI_MODEL`; the backend default is `gpt-5.5`.
+9. Deploy, then open the service's `/health` URL and confirm `ok: true` and `aiConfigured: true`.
+10. Copy the service's HTTPS base URL into the app's **AI Studio → Sports Message Reply Assistant → AI backend connection** field.
+
+The backend limits message input to 4,000 characters and applies a basic per-IP request limit. Its in-memory limiter is a starter safeguard; use a shared store before scaling across multiple service instances. No API key has been added to this repository, and the backend is not deployed until you configure its Render service and private key.
+
 ## Build requirements
 
 A native iOS app and keyboard extension must be built, signed, and installed using **Xcode on macOS**. Render and GitHub Pages cannot install a custom keyboard on an iPhone.
@@ -86,7 +112,7 @@ The feature hub lists planned modules that still need their working workflows an
 - Flirt-to-message and flirt-response assistant with adjustable tone and boundaries.
 - Personalized birthday/holiday greeting generation and card creation.
 - Calligraphy, handwriting, signature, font, symbol, and theme studios.
-- AI provider configuration and secure server-side API integration.
+- AI provider configuration for the remaining writing, translation, flirt, and creative tools. The secure server-side AI foundation is now implemented for sports replies; it still requires deployment and an API key.
 
 No private AI API keys are stored in this repository. The current keyboard is a local text-entry keyboard and does not require Full Access. AI/network capabilities are not yet connected.
 
