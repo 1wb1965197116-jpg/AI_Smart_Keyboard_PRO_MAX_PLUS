@@ -2,7 +2,6 @@ import SwiftUI
 
 struct FeatureHubView: View {
     private let features: [(String, String, String)] = [
-        ("AI Writer", "Draft, rewrite, summarize, and improve messages.", "text.alignleft"),
         ("Smart Replies", "Create suggested replies to incoming messages.", "bubble.left.and.bubble.right"),
         ("Translation", "Translate text between supported languages.", "character.bubble"),
         ("Calligraphy Studio", "Create decorative lettering, invitations, and greeting-card designs.", "signature"),
@@ -61,6 +60,21 @@ struct FeatureHubView: View {
                 }
 
                 Section("AI messaging") {
+                    NavigationLink {
+                        AIWritingAssistantView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("AI Writer").font(.headline)
+                                Text("Write, rewrite, proofread, and summarize text in different tones.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: "text.alignleft").foregroundStyle(.indigo)
+                        }
+                    }
+
                     NavigationLink {
                         FlirtRomanceAssistantView()
                     } label: {
