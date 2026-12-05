@@ -1,0 +1,420 @@
+import SwiftUI
+import UIKit
+
+private struct AutofillProfile: Codable {
+    var fullName = ""
+    var preferredName = ""
+    var email = ""
+    var phone = ""
+    var addressLine1 = ""
+    var addressLine2 = ""
+    var city = ""
+    var state = ""
+    var postalCode = ""
+    var company = ""
+    var jobTitle = ""
+    var website = ""
+}
+
+private struct SignaturePoint: Codable {
+    var x: Double
+    var y: Double
+}
+
+private struct SignatureStroke: Codable {
+    var points: [SignaturePoint]
+}
+
+struct DocumentToolsView: View {
+    @AppStorage("documentAutofillProfileJSON") private var profileJSON = ""
+    @AppStorage("documentTypedSignature") private var savedSignature = ""
+    @AppStorage("documentSignatureFont") private var savedSignatureFont = "SnellRoundhand"
+    @AppStorage("documentSignatureDrawingJSON") private var savedDrawingJSON = "[]"
+
+    @State private var profile = AutofillProfile()
+    @State private var documentText = ""
+    @State private var completedDocument = ""
+    @State private var activeTab = "AutoFill"
+    @State private var strokes: [SignatureStroke] = []
+    @State private var activeStroke: [SignaturePoint] = []
+    @State private var signatureInput = ""
+    @State private var signatureFont = "SnellRoundhand"
+    @State private var statusMessage: String?
+
+    private let signatureFonts = [
+        ("SnellRoundhand", "Handwritten"),
+        ("Zapfino", "Calligraphic"),
+        ("Georgia-Italic", "Classic"),
+        ("AvenirNext-Italic", "Modern")
+    ]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Document tools", selection: $activeTab) {
+                Text("AutoFill").tag("AutoFill")
+                Text("Signature").tag("Signature")
+                Text("My Details").tag("My Details")
+            }
+            .pickerStyle(.segmented)
+            .padding()
+
+            if activeTab == "AutoFill" {
+                autofillScreen
+            } else if activeTab == "Signature" {
+                signatureScreen
+            } else {
+                profileScreen
+            }
+        }
+        .navigationTitle("Document Tools")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: loadSavedData)
+    }
+
+    private var profileScreen: some View {
+        Form {
+            Section("Personal details") {
+                profileField("Full legal name", value: $profile.fullName, contentType: .name)
+                profileField("Preferred name", value: $profile.preferredName)
+                profileField("Email", value: $profile.email, contentType: .emailAddress, keyboard: .emailAddress)
+                profileField("Phone", value: $profile.phone, contentType: .telephoneNumber, keyboard: .phonePad)
+            }
+
+            Section("Address") {
+                profileField("Street address", value: $profile.addressLine1, contentType: .streetAddressLine1)
+                profileField("Apartment / unit", value: $profile.addressLine2, contentType: .streetAddressLine2)
+                profileField("City", value: $profile.city)
+                profileField("State", value: $profile.state, contentType: .addressState)
+                profileField("ZIP / postal code", value: $profile.postalCode, contentType: .postalCode, keyboard: .numbersAndPunctuation)
+            }
+
+            Section("Work and business") {
+                profileField("Company / business", value: $profile.company, contentType: .organizationName)
+                profileField("Job title", value: $profile.jobTitle)
+                profileField("Website", value: $profile.website, keyboard: .URL)
+            }
+
+            Section {
+                Button("Save My Details", systemImage: "checkmark.circle.fill") {
+                    saveProfile()
+                }
+                .disabled(!hasProfileData)
+
+                Button("Clear Saved Details", role: .destructive) {
+                    profile = AutofillProfile()
+                    profileJSON = ""
+                    statusMessage = "Saved profile details cleared from this app."
+                }
+            } footer: {
+                Text("Your reusable details stay on this iPhone in this app. They are not sent to the AI backend. Do not store Social Security numbers, bank or card numbers, passwords, or other highly sensitive identifiers here.")
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var autofillScreen: some View {
+        Form {
+            Section("Paste or write a document") {
+                TextEditor(text: $documentText)
+                    .frame(minHeight: 190)
+                    .accessibilityLabel("Document text to autofill")
+                Text("AutoFill recognizes supported labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, and Job Title. It also replaces tokens such as {{FULL_NAME}} and {{EMAIL}}.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                Button {
+                    fillDocument()
+                } label: {
+                    Label("AutoFill Document", systemImage: "wand.and.stars")
+                }
+                .disabled(documentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                Button {
+                    appendSignature()
+                } label: {
+                    Label("Insert Saved Signature", systemImage: "signature")
+                }
+                .disabled(savedSignature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            if !completedDocument.isEmpty {
+                Section("Review completed document") {
+                    TextEditor(text: $completedDocument)
+                        .frame(minHeight: 220)
+                    ShareLink(item: completedDocument) {
+                        Label("Share Completed Text", systemImage: "square.and.arrow.up")
+                    }
+                    Button {
+                        UIPasteboard.general.string = completedDocument
+                        statusMessage = "Completed document copied. Paste it into your document or form."
+                    } label: {
+                        Label("Copy Completed Document", systemImage: "doc.on.doc")
+                    }
+                }
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private var signatureScreen: some View {
+        Form {
+            Section("Typed signature") {
+                TextField("Type your full signature name", text: $signatureInput)
+                    .textInputAutocapitalization(.words)
+                Picker("Signature style", selection: $signatureFont) {
+                    ForEach(signatureFonts, id: \.0) { font in
+                        Text(font.1).tag(font.0)
+                    }
+                }
+                Text(signatureInput.isEmpty ? (savedSignature.isEmpty ? "Your signature preview" : savedSignature) : signatureInput)
+                    .font(.custom(signatureFont, size: 34))
+                    .frame(maxWidth: .infinity, minHeight: 76)
+                    .padding(8)
+                    .background(Color.secondary.opacity(0.08))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                Button("Save Typed Signature", systemImage: "checkmark.circle") {
+                    let value = signatureInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !value.isEmpty else {
+                        statusMessage = "Enter your name before saving a signature."
+                        return
+                    }
+                    savedSignature = value
+                    savedSignatureFont = signatureFont
+                    statusMessage = "Typed signature saved."
+                }
+                Button("Copy Saved Signature", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = savedSignature
+                    statusMessage = "Signature copied. Paste it into a document or message."
+                }
+                .disabled(savedSignature.isEmpty)
+            }
+
+            Section("Draw a handwritten signature") {
+                SignatureDrawingCanvas(strokes: $strokes, activeStroke: $activeStroke)
+                    .frame(height: 170)
+                    .background(Color.white)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.3)))
+                HStack {
+                    Button("Undo") {
+                        if !strokes.isEmpty { strokes.removeLast() }
+                    }
+                    .disabled(strokes.isEmpty)
+                    Spacer()
+                    Button("Clear") {
+                        strokes.removeAll()
+                        activeStroke.removeAll()
+                    }
+                    .foregroundStyle(.red)
+                }
+                Button("Save Drawing to Photos", systemImage: "square.and.arrow.down") {
+                    saveDrawingToPhotos()
+                }
+                .disabled(strokes.isEmpty && activeStroke.isEmpty)
+                Text("The drawn signature is exported as an image to Photos so you can insert it into compatible PDF, Word, and signing apps. Review the image before using it on a legal or financial document.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let statusMessage {
+                Section { Text(statusMessage).font(.footnote).foregroundStyle(.secondary) }
+            }
+        }
+    }
+
+    private func profileField(
+        _ title: String,
+        value: Binding<String>,
+        contentType: UITextContentType? = nil,
+        keyboard: UIKeyboardType = .default
+    ) -> some View {
+        TextField(title, text: value)
+            .textContentType(contentType)
+            .keyboardType(keyboard)
+            .textInputAutocapitalization(keyboard == .emailAddress || keyboard == .URL ? .never : .words)
+            .autocorrectionDisabled(keyboard == .emailAddress || keyboard == .URL)
+    }
+
+    private var hasProfileData: Bool {
+        let values = [
+            profile.fullName, profile.preferredName, profile.email, profile.phone,
+            profile.addressLine1, profile.addressLine2, profile.city, profile.state,
+            profile.postalCode, profile.company, profile.jobTitle, profile.website
+        ]
+        return values.contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private func loadSavedData() {
+        if let data = profileJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode(AutofillProfile.self, from: data) {
+            profile = decoded
+        }
+        signatureInput = savedSignature
+        signatureFont = savedSignatureFont
+        if let data = savedDrawingJSON.data(using: .utf8),
+           let decoded = try? JSONDecoder().decode([SignatureStroke].self, from: data) {
+            strokes = decoded
+        }
+    }
+
+    private func saveProfile() {
+        guard let data = try? JSONEncoder().encode(profile),
+              let value = String(data: data, encoding: .utf8) else {
+            statusMessage = "Could not save your details."
+            return
+        }
+        profileJSON = value
+        statusMessage = "Your details are saved on this iPhone."
+    }
+
+    private func fillDocument() {
+        if hasProfileData { saveProfile() }
+        var output = documentText
+        let values: [(String, String)] = [
+            ("FULL_NAME", profile.fullName),
+            ("PREFERRED_NAME", profile.preferredName),
+            ("EMAIL", profile.email),
+            ("PHONE", profile.phone),
+            ("ADDRESS_LINE_1", profile.addressLine1),
+            ("ADDRESS_LINE_2", profile.addressLine2),
+            ("CITY", profile.city),
+            ("STATE", profile.state),
+            ("POSTAL_CODE", profile.postalCode),
+            ("COMPANY", profile.company),
+            ("JOB_TITLE", profile.jobTitle),
+            ("WEBSITE", profile.website)
+        ]
+
+        for (key, value) in values where !value.isEmpty {
+            output = output.replacingOccurrences(of: "{{\(key)}}", with: value)
+        }
+
+        let labels: [(String, String)] = [
+            ("full\\s+legal\\s+name|full\\s+name|applicant\\s+name|name", profile.fullName),
+            ("preferred\\s+name", profile.preferredName),
+            ("email(?:\\s+address)?", profile.email),
+            ("phone(?:\\s+number)?|telephone", profile.phone),
+            ("street\\s+address|mailing\\s+address|address", profile.addressLine1),
+            ("apartment|unit|suite", profile.addressLine2),
+            ("city|town", profile.city),
+            ("state", profile.state),
+            ("zip(?:\\s+code)?|postal\\s+code", profile.postalCode),
+            ("company|business|employer|organization", profile.company),
+            ("job\\s+title|position", profile.jobTitle),
+            ("website|web\\s+site", profile.website)
+        ]
+
+        for (label, value) in labels where !value.isEmpty {
+            let pattern = "(?im)^([ \\t]*(?:\(label))[ \\t]*:[ \\t]*)(?:_{2,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"
+            if let regex = try? NSRegularExpression(pattern: pattern) {
+                let range = NSRange(output.startIndex..<output.endIndex, in: output)
+                output = regex.stringByReplacingMatches(
+                    in: output,
+                    range: range,
+                    withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: value))"
+                )
+            }
+        }
+
+        completedDocument = output
+        statusMessage = "AutoFill prepared a draft. Review every field before using or signing it."
+    }
+
+    private func appendSignature() {
+        guard !savedSignature.isEmpty else { return }
+        if !completedDocument.isEmpty {
+            completedDocument += "\n\nSignature: \(savedSignature)"
+        } else {
+            documentText += "\n\nSignature: \(savedSignature)"
+        }
+        statusMessage = "Saved typed signature inserted into the document text."
+    }
+
+    private func saveDrawingToPhotos() {
+        let allStrokes = strokes + (activeStroke.isEmpty ? [] : [SignatureStroke(points: activeStroke)])
+        guard !allStrokes.isEmpty else { return }
+        let imageView = SignatureImageView(strokes: allStrokes)
+            .frame(width: 900, height: 220)
+            .background(Color.clear)
+        let renderer = ImageRenderer(content: imageView)
+        renderer.scale = 3
+        guard let image = renderer.uiImage else {
+            statusMessage = "Could not create the signature image."
+            return
+        }
+        UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
+        if let data = try? JSONEncoder().encode(allStrokes),
+           let value = String(data: data, encoding: .utf8) {
+            savedDrawingJSON = value
+        }
+        statusMessage = "Signature image sent to Photos. If prompted, allow photo-library access."
+    }
+}
+
+private struct SignatureDrawingCanvas: View {
+    @Binding var strokes: [SignatureStroke]
+    @Binding var activeStroke: [SignaturePoint]
+
+    var body: some View {
+        GeometryReader { geometry in
+            Canvas { context, size in
+                draw(strokes, in: &context, size: size)
+                draw([SignatureStroke(points: activeStroke)], in: &context, size: size)
+            }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        let point = SignaturePoint(
+                            x: value.location.x / max(geometry.size.width, 1),
+                            y: value.location.y / max(geometry.size.height, 1)
+                        )
+                        activeStroke.append(point)
+                    }
+                    .onEnded { _ in
+                        if !activeStroke.isEmpty {
+                            strokes.append(SignatureStroke(points: activeStroke))
+                            activeStroke.removeAll()
+                        }
+                    }
+            )
+        }
+    }
+
+    private func draw(_ items: [SignatureStroke], in context: inout GraphicsContext, size: CGSize) {
+        for stroke in items where !stroke.points.isEmpty {
+            var path = Path()
+            let first = stroke.points[0]
+            path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
+            for point in stroke.points.dropFirst() {
+                path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+            }
+            context.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+private struct SignatureImageView: View {
+    let strokes: [SignatureStroke]
+
+    var body: some View {
+        Canvas { context, size in
+            for stroke in strokes where !stroke.points.isEmpty {
+                var path = Path()
+                let first = stroke.points[0]
+                path.move(to: CGPoint(x: first.x * size.width, y: first.y * size.height))
+                for point in stroke.points.dropFirst() {
+                    path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                }
+                context.stroke(path, with: .color(.black), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+            }
+        }
+    }
+}
