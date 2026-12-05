@@ -146,3 +146,8 @@ The project deployment target is iOS 16.0.
 - Users review and approve any message they choose to share.
 
 Repository: https://github.com/1wb1965197116-jpg/AI_Smart_Keyboard_PRO_MAX_PLUS
+
+
+## Individual AutoFill approval
+
+Text AutoFill now presents each available profile/date/signature-text value with its own approval toggle. Turn off any value you do not want inserted, then select **Apply Approved Fields**. Only approved proposals are applied to the editable text draft; the completed draft remains editable and should be checked before sharing or signing. The proposal list shows available saved values, not AI confidence scores or proof that a matching field exists in the document. This approval workflow applies to the editable text AutoFill flow; scanned-PDF OCR filling remains a separate best-effort workflow and still requires careful PDF review.
