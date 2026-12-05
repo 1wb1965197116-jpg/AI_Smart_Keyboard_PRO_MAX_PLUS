@@ -1114,7 +1114,7 @@ struct DocumentToolsView: View {
 
         for item in approved {
             var insertedForItem = 0
-            let token = "{{\\(item.id)}}"
+            let token = "{{\(item.id)}}"
             let tokenCount = max(output.components(separatedBy: token).count - 1, 0)
             if tokenCount > 0 {
                 output = output.replacingOccurrences(of: token, with: item.value)
@@ -1129,7 +1129,7 @@ struct DocumentToolsView: View {
             }
 
             if let label = labelPatterns[item.id] {
-                let pattern = #"(?im)^([ \\t]*(?:\\#(label))[ \\t]*(?::|-|–)[ \\t]*)(?:_{2,}|\\.{3,}|\\[blank\\]|\\[\\s*\\]|[ \\t]*)$"#
+                let pattern = #"(?im)^([ \t]*(?:\#(label))[ \t]*(?::|-|–)[ \t]*)(?:_{2,}|\.{3,}|\[blank\]|\[\s*\]|[ \t]*)$"#
                 if let regex = try? NSRegularExpression(pattern: pattern) {
                     let range = NSRange(output.startIndex..<output.endIndex, in: output)
                     let matches = regex.numberOfMatches(in: output, range: range)
@@ -1137,7 +1137,7 @@ struct DocumentToolsView: View {
                         output = regex.stringByReplacingMatches(
                             in: output,
                             range: range,
-                            withTemplate: "$1\\(NSRegularExpression.escapedTemplate(for: item.value))"
+                            withTemplate: "$1\(NSRegularExpression.escapedTemplate(for: item.value))"
                         )
                         insertedForItem += matches
                     }
@@ -1145,7 +1145,7 @@ struct DocumentToolsView: View {
             }
 
             if insertedForItem > 0 {
-                results[item.id] = "Filled: \\(insertedForItem) match(es)"
+                results[item.id] = "Filled: \(insertedForItem) match(es)"
                 totalFilled += insertedForItem
             } else {
                 results[item.id] = "No matching blank field or token found — nothing inserted"
@@ -1155,7 +1155,7 @@ struct DocumentToolsView: View {
 
         autofillApplicationResults = results
         completedDocument = output
-        statusMessage = "Filled \\(totalFilled) field occurrence(s). \\(unmatched) approved value(s) had no exact blank-field or token match. Review every result before sharing or submitting."
+        statusMessage = "Filled \(totalFilled) field occurrence(s). \(unmatched) approved value(s) had no exact blank-field or token match. Review every result before sharing or submitting."
     }
 
     private func createPDFAndAutofill(from images: [UIImage]) {
