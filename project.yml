@@ -27,6 +27,7 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_NSCameraUsageDescription: "Camera access is used only when you choose to create visual cards or capture handwriting samples."
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: "Photo access is used only when you choose an image for a card or design."
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: "Photo access is used only when you choose to save your handwritten signature image to Photos."
         INFOPLIST_KEY_NSContactsUsageDescription: "Contacts access is used only when you choose to import birthdays into your local occasion reminders."
         CODE_SIGN_STYLE: Automatic
     dependencies:
