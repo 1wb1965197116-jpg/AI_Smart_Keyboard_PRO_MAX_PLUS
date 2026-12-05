@@ -932,26 +932,72 @@ struct DocumentToolsView: View {
     }
 
     private func createDOCXDocument(from text: String, at url: URL) throws {
-        guard let archive = Archive(url: url, accessMode: .create) else { throw NSError(domain: "DOCXExport", code: 6, userInfo: [NSLocalizedDescriptionKey: "Could not create a Word document archive."]) }
-        let paragraphs = text.components(separatedBy: .newlines).map { "<w:p><w:r><w:t xml:space=\\"preserve\\">\\(xmlEscaped($0))</w:t></w:r></w:p>" }.joined()
+        guard let archive = Archive(url: url, accessMode: .create) else {
+            throw NSError(domain: "DOCXExport", code: 6, userInfo: [
+                NSLocalizedDescriptionKey: "Could not create a Word document archive."
+            ])
+        }
+
+        let paragraphs = text.components(separatedBy: .newlines).map { line in
+            "<w:p><w:r><w:t xml:space=\"preserve\">\(xmlEscaped(line))</w:t></w:r></w:p>"
+        }.joined()
+
+        let contentTypes = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+          <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+          <Default Extension="xml" ContentType="application/xml"/>
+          <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+        </Types>
+        """
+        let relationships = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+          <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+        </Relationships>
+        """
+        let documentXML = """
+        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+        <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+          <w:body>
+            \(paragraphs)
+            <w:sectPr>
+              <w:pgSz w:w="12240" w:h="15840"/>
+              <w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>
+            </w:sectPr>
+          </w:body>
+        </w:document>
+        """
+
         let files: [(String, String)] = [
-            ("[Content_Types].xml", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Types xmlns=\\"http://schemas.openxmlformats.org/package/2006/content-types\\"><Default Extension=\\"rels\\" ContentType=\\"application/vnd.openxmlformats-package.relationships+xml\\"/><Default Extension=\\"xml\\" ContentType=\\"application/xml\\"/><Override PartName=\\"/word/document.xml\\" ContentType=\\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\\"/></Types>"),
-            ("_rels/.rels", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><Relationships xmlns=\\"http://schemas.openxmlformats.org/package/2006/relationships\\"><Relationship Id=\\"rId1\\" Type=\\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\\" Target=\\"word/document.xml\\"/></Relationships>"),
-            ("word/document.xml", "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?><w:document xmlns:w=\\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\\"><w:body>\\(paragraphs)<w:sectPr><w:pgSz w:w=\\"12240\\" w:h=\\"15840\\"/><w:pgMar w:top=\\"1440\\" w:right=\\"1440\\" w:bottom=\\"1440\\" w:left=\\"1440\\"/></w:sectPr></w:body></w:document>")
+            ("[Content_Types].xml", contentTypes),
+            ("_rels/.rels", relationships),
+            ("word/document.xml", documentXML)
         ]
+
         for (path, content) in files {
             let data = Data(content.utf8)
-            try archive.addEntry(with: path, type: .file, uncompressedSize: Int64(data.count), provider: { position, size in
-                let lower = Int(position)
-                let upper = min(lower + size, data.count)
-                return lower <= upper ? data.subdata(in: lower..<upper) : Data()
-            })
+            try archive.addEntry(
+                with: path,
+                type: .file,
+                uncompressedSize: Int64(data.count),
+                provider: { position, size in
+                    let lower = Int(position)
+                    let upper = min(lower + size, data.count)
+                    guard lower <= upper else { return Data() }
+                    return data.subdata(in: lower..<upper)
+                }
+            )
         }
     }
 
     private func xmlEscaped(_ value: String) -> String {
-        value.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\\\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")
+        value
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
     }
+
     private func fillDocument() {
         if hasProfileData { saveProfile() }
         var output = documentText
