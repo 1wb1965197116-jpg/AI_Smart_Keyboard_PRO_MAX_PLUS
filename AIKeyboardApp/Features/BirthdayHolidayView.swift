@@ -7,6 +7,7 @@ struct BirthdayHolidayView: View {
     @State private var category = "Birthday"
     @State private var contactImportStatus: String?
     @State private var isImportingContacts = false
+    @State private var holidayImportStatus: String?
 
     private let categories = ["Birthday", "Anniversary", "Holiday", "Graduation", "Reunion", "Custom occasion"]
 
@@ -60,6 +61,27 @@ struct BirthdayHolidayView: View {
 
                     if let contactImportStatus {
                         Text(contactImportStatus)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("Add common U.S. holidays") {
+                    Button {
+                        let count = manager.addCommonUSHolidays()
+                        holidayImportStatus = count == 0
+                            ? "Common U.S. holidays are already saved."
+                            : "Added \(count) holidays for this year. Annual reminders are scheduled."
+                    } label: {
+                        Label("Add U.S. Holidays", systemImage: "calendar.badge.plus")
+                    }
+
+                    Text("Adds common U.S. federal and popular dates, including New Year's Day, MLK Day, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, and Christmas. You can add other holidays manually.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+
+                    if let holidayImportStatus {
+                        Text(holidayImportStatus)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
