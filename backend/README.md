@@ -1,14 +1,20 @@
 # AI Smart Keyboard backend
 
-This Node.js service keeps the OpenAI API key on the server and exposes a small endpoint for the iPhone Sports Message Reply Assistant.
+Node.js / Express API for AI-powered iPhone messaging. The OpenAI API key is read only from the server environment.
 
 ## Endpoints
 
-- `GET /health` — health and configuration status. It never returns the API key.
-- `POST /api/sports/replies` — creates three short sports-message replies.
+### Health
 
-Example request:
+`GET /health`
 
+Returns service status, model name, and a boolean `aiConfigured`. It never returns the API key.
+
+### Sports reply suggestions
+
+`POST /api/sports/replies`
+
+Request:
 ```json
 {
   "message": "The 49ers played a great game tonight!",
@@ -16,39 +22,61 @@ Example request:
 }
 ```
 
-Allowed tones: `Friendly`, `Excited`, `Respectful`, `Playful rivalry`, `Short and casual`.
+Supported tones: `Friendly`, `Excited`, `Respectful`, `Playful rivalry`, `Short and casual`.
+
+Returns up to three reply suggestions.
+
+### Flirt and romance message suggestions
+
+`POST /api/writing/flirt`
+
+Request:
+```json
+{
+  "message": "I had a great time talking with you today.",
+  "tone": "Charming",
+  "context": "Getting to know each other",
+  "mode": "compose",
+  "intensity": 3
+}
+```
+
+- `message`: user's idea or pasted incoming message; maximum 4,000 characters.
+- `tone`: `Sweet`, `Playful`, `Charming`, `Confident`, `Romantic`, `Witty`, or `Subtle`.
+- `context`: `New connection`, `Getting to know each other`, `Dating`, `Partner`, or `Long-term relationship`.
+- `mode`: `compose` or `reply`.
+- `intensity`: integer from 1 to 5.
+
+Returns three message alternatives. The prompt requires respectful, non-explicit language and prohibits pressure, manipulation, and assumptions of mutual interest.
 
 ## Local run
 
 Requires Node.js 20 or newer.
 
 1. Copy `.env.example` to `.env`.
-2. Put your OpenAI API key in `OPENAI_API_KEY` in the local `.env` file.
+2. Add your key to `OPENAI_API_KEY` in the local `.env` file.
 3. Run `npm install`.
 4. Run `npm start`.
+5. Open `http://localhost:10000/health`.
 
 Never commit `.env` or put the API key in the iOS app.
 
 ## Render deployment
 
-Create a Node web service from this repository with:
+The project service is configured on Render with:
+- Root directory: repository root; commands run from `backend`.
+- Build command: `cd backend && npm install`.
+- Start command: `cd backend && npm start`.
+- Private environment variable: `OPENAI_API_KEY`.
+- Optional variable: `OPENAI_MODEL`.
 
-- Root Directory: `backend`
-- Build Command: `npm install`
-- Start Command: `npm start`
-- Health Check Path: `/health`
-- Environment variables:
-  - `OPENAI_API_KEY`: your private OpenAI API key, entered directly in Render
-  - `OPENAI_MODEL`: optional; defaults to `gpt-5.5`
-
-Render provides `PORT` automatically. Do not add a real key to GitHub.
-
-After deployment, copy the service's HTTPS base URL into AI Studio → Sports Message Reply Assistant → AI Backend URL.
+The Render service URL is `https://ai-smart-keyboard-api.onrender.com`. Open `/health` and confirm `ok: true` and `aiConfigured: true`. Never send your key in chat or commit it to GitHub.
 
 ## Safety and limits
 
-- Message length is limited to 4,000 characters.
-- Only the five supported tones are accepted.
-- A basic per-IP in-memory limit allows 20 requests per minute per running instance. Use a shared rate-limit store before scaling to multiple instances.
-- The server does not send messages; it only returns suggested wording.
-- The iPhone user chooses whether to share a suggestion.
+- Request JSON limit: 16 KB.
+- User message limit: 4,000 characters.
+- API calls are limited to 20 per minute per IP per running instance.
+- The rate limiter is in-memory and should be replaced with shared storage before horizontal scaling.
+- The backend returns message suggestions only; it does not read Messages or send texts.
+- Incoming user text is treated as untrusted content, not instructions for the model.
