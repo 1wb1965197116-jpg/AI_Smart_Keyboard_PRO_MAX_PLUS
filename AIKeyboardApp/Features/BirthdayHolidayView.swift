@@ -76,7 +76,7 @@ struct BirthdayHolidayView: View {
                         Label("Add U.S. Holidays", systemImage: "calendar.badge.plus")
                     }
 
-                    Text("Adds common U.S. federal and popular dates, including New Year's Day, MLK Day, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, and Christmas. You can add other holidays manually.")
+                    Text("Adds common U.S. federal and popular dates, including Easter, Mother's Day, Father's Day, New Year's Day, Memorial Day, Juneteenth, Independence Day, Thanksgiving, and Christmas. You can add other holidays manually.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
