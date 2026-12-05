@@ -5,6 +5,7 @@ final class KeyboardViewController: UIInputViewController {
     private let keyBackground = UIColor.secondarySystemBackground
     private let keyText = UIColor.label
     private var isShifted = true
+    private let sharedDefaults = UserDefaults(suiteName: "group.com.bhrservices.aismartkeyboard")
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -51,10 +52,11 @@ final class KeyboardViewController: UIInputViewController {
         bottom.distribution = .fillEqually
         bottom.addArrangedSubview(makeButton("123", action: #selector(showNumbers)))
         bottom.addArrangedSubview(makeButton("🌐", action: #selector(nextKeyboard), accessibility: "Next keyboard"))
+        bottom.addArrangedSubview(makeButton("✍", action: #selector(insertSavedSignature), accessibility: "Insert saved signature"))
         bottom.addArrangedSubview(makeButton("space", action: #selector(insertSpace)))
         bottom.addArrangedSubview(makeButton("return", action: #selector(insertReturn)))
         root.addArrangedSubview(bottom)
-        view.heightAnchor.constraint(equalToConstant: 265).isActive = true
+        view.heightAnchor.constraint(equalToConstant: 285).isActive = true
     }
 
     private func makeButton(_ title: String, action: Selector, accessibility: String? = nil) -> UIButton {
@@ -76,6 +78,14 @@ final class KeyboardViewController: UIInputViewController {
             isShifted = false
             rebuildKeyboard()
         }
+    }
+
+    @objc private func insertSavedSignature() {
+        guard let signature = sharedDefaults?.string(forKey: "keyboardSavedSignature"),
+              !signature.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return
+        }
+        textDocumentProxy.insertText(signature)
     }
 
     @objc private func deleteKey() {
