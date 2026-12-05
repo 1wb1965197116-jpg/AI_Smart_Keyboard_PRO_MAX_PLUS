@@ -1,0 +1,55 @@
+name: AISmartKeyboard
+options:
+  bundleIdPrefix: com.example.aismartkeyboard
+  deploymentTarget:
+    iOS: '16.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    DEVELOPMENT_TEAM: ''
+targets:
+  AISmartKeyboard:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: AI Smart Keyboard
+        UILaunchScreen: {}
+    entitlements:
+      path: App/App.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.example.aismartkeyboard]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.aismartkeyboard
+        CODE_SIGN_STYLE: Automatic
+    dependencies:
+      - target: SmartKeyboardExtension
+        embed: true
+  SmartKeyboardExtension:
+    type: app-extension
+    platform: iOS
+    sources: [Keyboard, Shared]
+    info:
+      path: Keyboard/Info.plist
+      properties:
+        CFBundleDisplayName: Smart Keyboard
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).KeyboardViewController
+          NSExtensionAttributes:
+            IsASCIICapable: true
+            PrefersRightToLeft: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    entitlements:
+      path: Keyboard/Keyboard.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.example.aismartkeyboard]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.aismartkeyboard.keyboard
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: YES
