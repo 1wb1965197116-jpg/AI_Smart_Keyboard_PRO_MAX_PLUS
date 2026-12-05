@@ -38,6 +38,20 @@ struct SmartReplyResponse: Decodable {
     let model: String?
 }
 
+struct OccasionGreetingRequest: Encodable {
+    let occasion: String
+    let category: String
+    let recipient: String
+    let tone: String
+    let relationship: String
+}
+
+struct OccasionGreetingResponse: Decodable {
+    let greetings: [String]?
+    let error: String?
+    let model: String?
+}
+
 struct WritingAssistRequest: Encodable {
     let text: String
     let task: String
@@ -130,6 +144,31 @@ enum AIBackendClient {
         return replies
     }
 
+    static func generateOccasionGreetings(
+        occasion: String,
+        category: String,
+        recipient: String,
+        tone: String,
+        relationship: String,
+        baseURL: String
+    ) async throws -> [String] {
+        let response: OccasionGreetingResponse = try await post(
+            path: "/api/occasions/greetings",
+            body: OccasionGreetingRequest(
+                occasion: occasion,
+                category: category,
+                recipient: recipient,
+                tone: tone,
+                relationship: relationship
+            ),
+            baseURL: baseURL
+        )
+        guard let greetings = response.greetings, !greetings.isEmpty else {
+            throw AIBackendError.serverMessage(response.error ?? "The AI returned no greeting suggestions.")
+        }
+        return greetings
+    }
+
     static func assistWriting(
         text: String,
         task: String,
@@ -192,6 +231,9 @@ enum AIBackendClient {
                 throw AIBackendError.serverMessage(error)
             }
             if let smart = decoded as? SmartReplyResponse, let error = smart.error {
+                throw AIBackendError.serverMessage(error)
+            }
+            if let greeting = decoded as? OccasionGreetingResponse, let error = greeting.error {
                 throw AIBackendError.serverMessage(error)
             }
             throw AIBackendError.serverMessage("The AI server returned HTTP \(http.statusCode).")
