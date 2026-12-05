@@ -592,6 +592,10 @@ struct DocumentToolsView: View {
             return
         }
 
+        let todayFormatter = DateFormatter()
+        todayFormatter.dateStyle = .short
+        todayFormatter.timeStyle = .none
+        let today = todayFormatter.string(from: Date())
         let values: [String: String] = [
             "fullname": profile.fullName,
             "name": profile.fullName,
@@ -627,14 +631,27 @@ struct DocumentToolsView: View {
             "url": profile.website,
             "signature": savedSignature,
             "signername": savedSignature,
-            "applicantsignature": savedSignature
+            "applicantsignature": savedSignature,
+            "date": today,
+            "today": today,
+            "currentdate": today,
+            "applicationdate": today,
+            "datesigned": today,
+            "signaturedate": today
         ]
 
         var filledCount = 0
+        var checkboxReviewCount = 0
         for pageIndex in 0..<pdf.pageCount {
             guard let page = pdf.page(at: pageIndex) else { continue }
-            for annotation in page.annotations where annotation.widgetFieldType == .text {
-                guard let fieldName = annotation.fieldName else { continue }
+            for annotation in page.annotations where annotation.widgetFieldType != nil {
+                if annotation.widgetFieldType == .button {
+                    // Keep checkbox/radio answers untouched; they require the user's decision.
+                    checkboxReviewCount += 1
+                    continue
+                }
+                guard annotation.widgetFieldType == .text,
+                      let fieldName = annotation.fieldName else { continue }
                 let normalized = fieldName.lowercased().filter { $0.isLetter || $0.isNumber }
                 guard let value = values[normalized], !value.isEmpty else { continue }
                 annotation.widgetStringValue = value
@@ -646,24 +663,28 @@ struct DocumentToolsView: View {
             do {
                 filledCount = try ocrAndFillPDF(pdf: pdf, values: values)
             } catch {
-                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \(error.localizedDescription)"
+                pdfStatus = "The PDF could not be analyzed with on-device text recognition: \\(error.localizedDescription)"
                 return
             }
         }
 
-        guard filledCount > 0 else {
-            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, or Signature."
+        guard filledCount > 0 || checkboxReviewCount > 0 else {
+            pdfStatus = "No supported blank fields were detected. Try a clearer scan with labels such as Full Name, Email, Phone, Address, City, State, ZIP, Company, Job Title, Date, or Signature."
             return
         }
 
         let outputURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("AutoFilled-\(UUID().uuidString).pdf")
+            .appendingPathComponent("AutoFilled-\\(UUID().uuidString).pdf")
         guard pdf.write(to: outputURL) else {
             pdfStatus = "The PDF fields were matched, but the completed PDF could not be saved."
             return
         }
         generatedPDFURL = outputURL
-        pdfStatus = "Prepared \(filledCount) field(s) using interactive fields and/or on-device OCR overlays. Review every placement before signing or submitting."
+        var reviewNote = ""
+        if checkboxReviewCount > 0 {
+            reviewNote = " \\(checkboxReviewCount) checkbox/radio field(s) were left unchanged for you to review and select."
+        }
+        pdfStatus = "Prepared \\(filledCount) field(s) using interactive fields and/or on-device OCR overlays.\\(reviewNote) Review every field before signing or submitting."
     }
 
     private func applyHandwrittenSignature() {
@@ -790,6 +811,7 @@ struct DocumentToolsView: View {
             ("company", "^\\s*(company|business|employer|organization)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("jobtitle", "^\\s*(job\\s+title|position)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
             ("website", "^\\s*(website|web\\s+site)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$"),
+            ("date", "^\\\\s*(date|date signed|today.s date|application date)\\\\s*(:|-|\\\\.)?\\\\s*(_{2,}|\\\\.{3,})?\\\\s*$"),
             ("signature", "^\\s*(applicant\\s+signature|signer\\s+signature|signature)\\s*(:|-|\\.)?\\s*(_{2,}|\\.{3,})?\\s*$")
         ]
         return patterns.first(where: { value.range(of: $0.1, options: .regularExpression) != nil })?.0
