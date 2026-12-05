@@ -157,6 +157,9 @@ enum AIBackendClient {
             if let flirt = decoded as? FlirtMessageResponse, let error = flirt.error {
                 throw AIBackendError.serverMessage(error)
             }
+            if let writing = decoded as? WritingAssistResponse, let error = writing.error {
+                throw AIBackendError.serverMessage(error)
+            }
             throw AIBackendError.serverMessage("The AI server returned HTTP \(http.statusCode).")
         }
         guard let decoded else { throw AIBackendError.invalidResponse }
