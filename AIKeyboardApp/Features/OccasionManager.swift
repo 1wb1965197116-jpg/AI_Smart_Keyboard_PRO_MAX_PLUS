@@ -22,6 +22,9 @@ final class OccasionManager: ObservableObject {
     init() {
         load()
         refreshNotificationStatus()
+        for item in occasions {
+            scheduleNotifications(for: item)
+        }
     }
 
     func load() {
@@ -204,7 +207,12 @@ final class OccasionManager: ObservableObject {
     func delete(_ item: OccasionItem) {
         occasions.removeAll { $0.id == item.id }
         save()
-        center.removePendingNotificationRequests(withIdentifiers: notificationIDs(for: item))
+        center.getPendingNotificationRequests { [center] requests in
+            let identifiers = requests
+                .map(\.identifier)
+                .filter { $0.hasPrefix(item.id.uuidString + ".") }
+            center.removePendingNotificationRequests(withIdentifiers: identifiers)
+        }
     }
 
     func requestReminderPermission() async {
@@ -250,18 +258,113 @@ final class OccasionManager: ObservableObject {
         return (parts.month ?? 0) * 100 + (parts.day ?? 0)
     }
 
-    private func notificationIDs(for item: OccasionItem) -> [String] {
-        ["week", "day", "today"].map { "\(item.id.uuidString).\($0)" }
+    private func floatingHolidayDate(named title: String, year: Int) -> Date? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+
+        func date(month: Int, day: Int) -> Date? {
+            calendar.date(from: DateComponents(year: year, month: month, day: day))
+        }
+        func nthWeekday(month: Int, weekday: Int, occurrence: Int) -> Date? {
+            guard let first = date(month: month, day: 1) else { return nil }
+            let firstWeekday = calendar.component(.weekday, from: first)
+            let offset = (weekday - firstWeekday + 7) % 7
+            return calendar.date(byAdding: .day, value: offset + (occurrence - 1) * 7, to: first)
+        }
+        func lastWeekday(month: Int, weekday: Int) -> Date? {
+            guard let first = date(month: month, day: 1),
+                  let range = calendar.range(of: .day, in: .month, for: first),
+                  let last = date(month: month, day: range.count) else { return nil }
+            let lastWeekdayValue = calendar.component(.weekday, from: last)
+            let offset = (lastWeekdayValue - weekday + 7) % 7
+            return calendar.date(byAdding: .day, value: -offset, to: last)
+        }
+        func easterSunday() -> Date? {
+            let a = year % 19
+            let b = year / 100
+            let c = year % 100
+            let d = b / 4
+            let e = b % 4
+            let f = (b + 8) / 25
+            let g = (b - f + 1) / 3
+            let h = (19 * a + b - d - g + 15) % 30
+            let i = c / 4
+            let k = c % 4
+            let l = (32 + 2 * e + 2 * i - h - k) % 7
+            let m = (a + 11 * h + 22 * l) / 451
+            let value = h + l - 7 * m + 114
+            return date(month: value / 31, day: (value % 31) + 1)
+        }
+
+        switch title {
+        case "Martin Luther King Jr. Day":
+            return nthWeekday(month: 1, weekday: 2, occurrence: 3)
+        case "Presidents' Day":
+            return nthWeekday(month: 2, weekday: 2, occurrence: 3)
+        case "Easter Sunday":
+            return easterSunday()
+        case "Mother's Day":
+            return nthWeekday(month: 5, weekday: 1, occurrence: 2)
+        case "Memorial Day":
+            return lastWeekday(month: 5, weekday: 2)
+        case "Father's Day":
+            return nthWeekday(month: 6, weekday: 1, occurrence: 3)
+        case "Labor Day":
+            return nthWeekday(month: 9, weekday: 2, occurrence: 1)
+        case "Indigenous Peoples' Day":
+            return nthWeekday(month: 10, weekday: 2, occurrence: 2)
+        case "Thanksgiving Day":
+            return nthWeekday(month: 11, weekday: 5, occurrence: 4)
+        default:
+            return nil
+        }
     }
 
     private func scheduleNotifications(for item: OccasionItem) {
         let calendar = Calendar.current
+        let now = Date()
         let plans: [(String, Int, String)] = [
             ("week", -7, "Coming up next week"),
             ("day", -1, "Coming up tomorrow"),
             ("today", 0, "Today is the occasion")
         ]
 
+        let currentYear = calendar.component(.year, from: now)
+        let currentOccurrence = floatingHolidayDate(named: item.title, year: currentYear)
+        let nextOccurrence: Date?
+        if let currentOccurrence, currentOccurrence >= calendar.startOfDay(for: now) {
+            nextOccurrence = currentOccurrence
+        } else {
+            nextOccurrence = floatingHolidayDate(named: item.title, year: currentYear + 1)
+        }
+
+        if let occurrence = nextOccurrence {
+            for (suffix, offset, heading) in plans {
+                guard let reminderDate = calendar.date(byAdding: .day, value: offset, to: occurrence) else {
+                    continue
+                }
+                var components = calendar.dateComponents([.year, .month, .day], from: reminderDate)
+                components.hour = 9
+                components.minute = 0
+
+                let content = UNMutableNotificationContent()
+                content.title = "\(heading): \(item.title)"
+                content.body = suffix == "week"
+                    ? "A week from now: prepare a personalized greeting or card."
+                    : (suffix == "day" ? "Prepare your message or card for tomorrow." : "Open AI Smart Keyboard to prepare or share your greeting.")
+                content.sound = .default
+
+                let request = UNNotificationRequest(
+                    identifier: "\(item.id.uuidString).\(currentYear).\(suffix)",
+                    content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+                )
+                center.add(request)
+            }
+            return
+        }
+
+        guard currentOccurrence == nil else { return }
         for (suffix, offset, heading) in plans {
             guard let reminderDate = calendar.date(byAdding: .day, value: offset, to: item.date) else {
                 continue
@@ -277,14 +380,13 @@ final class OccasionManager: ObservableObject {
             content.title = "\(heading): \(item.title)"
             content.body = suffix == "week"
                 ? "A week from now: prepare a personalized greeting or card."
-                : (suffix == "day" ? "Prepare your message or card for tomorrow." : "Open AI Smart Keyboard to prepare or send your greeting.")
+                : (suffix == "day" ? "Prepare your message or card for tomorrow." : "Open AI Smart Keyboard to prepare or share your greeting.")
             content.sound = .default
 
-            let trigger = UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
             let request = UNNotificationRequest(
                 identifier: "\(item.id.uuidString).\(suffix)",
                 content: content,
-                trigger: trigger
+                trigger: UNCalendarNotificationTrigger(dateMatching: triggerComponents, repeats: true)
             )
             center.add(request)
         }
